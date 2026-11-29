@@ -154,7 +154,7 @@
   document.querySelectorAll('[data-destination]').forEach(b=>b.addEventListener('click',()=>goTo(b.dataset.destination)));
   $('restartButton').addEventListener('click',restart);
   $('soundToggle').addEventListener('click',()=>{const b=$('soundToggle');b.textContent=b.textContent==='♫'?'♪':'♫';news('本版本以 3D 場景動畫呈現，尚未加入背景音樂。');});
-  window.addEventListener('error',event=>{console.error('[Game] 未捕捉錯誤：',event.error||event.message);if(state.locked)setBusy(false);});
-  window.addEventListener('unhandledrejection',event=>{console.error('[Game] 未處理的非同步錯誤：',event.reason);if(state.locked)setBusy(false);});
-  render();
+  window.addEventListener('error',event=>{console.error('[Game] 未捕捉錯誤：',event.error||event.message);window.__electionDebug?.('[Game] '+(event.message||'未捕捉錯誤'),event.error?.stack||'');if(state.locked)setBusy(false);});
+  window.addEventListener('unhandledrejection',event=>{console.error('[Game] 未處理的非同步錯誤：',event.reason);window.__electionDebug?.('[Game] 非同步錯誤',event.reason?.stack||String(event.reason));if(state.locked)setBusy(false);});
+  try{setBusy(false);showPrep();render();window.__electionGameReady=true;window.__electionDebug?.('遊戲邏輯已啟動。','前置作業按鈕已解除鎖定；目前模式：'+(window.THREE?'3D':'基本介面'));}catch(startError){console.error('[Game] 啟動初始化錯誤：',startError);window.__electionDebug?.('遊戲啟動初始化錯誤',startError?.stack||String(startError));const overlay=$('busyOverlay');if(overlay)overlay.classList.add('hidden');}
 })();
