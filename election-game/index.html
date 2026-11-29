@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#101827">
+  <title>選戰人生 3D｜虛構選舉模擬</title>
+  <link rel="stylesheet" href="./style.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand"><span class="brand-mark">E</span><div><strong>選戰人生 3D</strong><small>FICTIONAL ELECTION SIMULATOR</small></div></div>
+      <div class="ticker"><b>即時新聞</b><div class="ticker-window"><span id="newsText">虛構城市星灣市選戰正式展開，所有人物與政黨皆為虛構。</span></div></div>
+      <button id="soundToggle" class="icon-button" aria-label="切換音效">♫</button>
+    </header>
+
+    <main class="game-layout">
+      <section class="world-panel">
+        <div id="world" class="world">
+          <div class="world-vignette"></div>
+          <div class="scene-label"><span class="live-dot"></span><span id="locationName">星灣市・城市全景</span><small id="sceneHint">等待候選人選擇行程</small></div>
+          <div class="world-controls"><span>3D CITY SIMULATION</span><span id="cameraStatus">CAM: AUTO</span></div>
+          <div id="toastLayer" class="toast-layer"></div>
+          <div id="sceneLoading" class="scene-loading">正在建構星灣市 3D 城市…</div>
+        </div>
+        <div class="stats-strip">
+          <div class="stat-card"><span>支持度</span><strong id="supportValue">42%</strong><div class="meter"><i id="supportBar" style="width:42%"></i></div></div>
+          <div class="stat-card"><span>競選經費</span><strong id="fundsValue">NT$ 800萬</strong><div class="meter money"><i id="fundsBar" style="width:80%"></i></div></div>
+          <div class="stat-card"><span>候選人體力</span><strong id="energyValue">85</strong><div class="meter energy"><i id="energyBar" style="width:85%"></i></div></div>
+          <div class="stat-card"><span>剩餘天數</span><strong id="daysValue">30 天</strong><div class="meter days"><i id="daysBar" style="width:100%"></i></div></div>
+        </div>
+      </section>
+
+      <aside class="side-panel">
+        <section class="candidate-card">
+          <div class="candidate-top"><span class="eyebrow">YOUR CAMPAIGN</span><span id="phaseBadge" class="phase-badge">前置期</span></div>
+          <h1 id="candidateName">林知遠</h1>
+          <p id="candidateMeta">新世代公民聯盟・星灣市</p>
+          <div class="opponent-row"><div class="avatar opponent">周</div><div><small>主要對手</small><strong>周以安</strong></div><span class="opponent-rate">對手 46%</span></div>
+          <div class="level-line"><span id="levelName">縣市長選舉</span><span id="numberLabel">號次：尚未抽籤</span></div>
+        </section>
+
+        <section class="progress-card">
+          <div class="section-heading"><h2>競選進度</h2><span id="dayLabel">第 1 天</span></div>
+          <div class="stage-track">
+            <div class="stage-step active" id="stepPrep"><i>1</i><span>前置期</span></div>
+            <div class="stage-step" id="stepCampaign"><i>2</i><span>日常競選</span></div>
+            <div class="stage-step" id="stepElection"><i>3</i><span>決戰開票</span></div>
+          </div>
+          <div class="progress-note" id="progressNote">完成參選登記、保證金與號次抽籤，正式展開競選。</div>
+        </section>
+
+        <section class="action-card">
+          <div class="section-heading"><h2 id="actionTitle">前置作業</h2><span class="muted" id="actionSub">依序完成</span></div>
+          <div id="actionArea" class="action-area">
+            <button class="action-button primary" data-prep="announce"><span>📣</span><b>宣布參選</b><small>公開參選理念</small></button>
+            <button class="action-button" data-prep="deposit" disabled><span>🏛️</span><b>繳交保證金</b><small>完成候選人登記</small></button>
+            <button class="action-button" data-prep="draw" disabled><span>🎱</span><b>號次抽籤</b><small>抽出競選號次</small></button>
+          </div>
+          <div id="interactionArea" class="interaction-area hidden"></div>
+          <div id="journeyArea" class="journey-area hidden">
+            <p class="journey-tip">選擇下一個行程。抵達場景後才會出現專屬互動。</p>
+            <div class="journey-grid">
+              <button class="journey-button" data-destination="office">🏢<span>前往總部</span></button>
+              <button class="journey-button" data-destination="nightmarket">🏮<span>夜市掃街</span></button>
+              <button class="journey-button" data-destination="tv">📺<span>電視台辯論</span></button>
+              <button class="journey-button" data-destination="rally">🎤<span>造勢晚會</span></button>
+              <button class="journey-button" data-destination="fundraiser">🤝<span>募款餐會</span></button>
+              <button class="journey-button" data-destination="commission">🏛️<span>前往選委會</span></button>
+              <button class="journey-button" data-destination="rest">☕<span>總部休息</span></button>
+              <button class="journey-button" data-destination="newsroom">📰<span>政策說明會</span></button>
+            </div>
+          </div>
+          <div id="busyOverlay" class="busy-overlay hidden"><span class="spinner"></span><b id="busyText">正在前往目的地…</b><small>請稍候，行程進行中</small></div>
+        </section>
+        <footer class="side-footer"><span>星灣市・虛構選舉資料</span><button id="restartButton">重新開始 ↻</button></footer>
+      </aside>
+    </main>
+    <section id="resultsPanel" class="results-panel hidden">
+      <div class="results-header"><div><span class="eyebrow">ELECTION NIGHT</span><h2 id="resultTitle">開票中心</h2><p id="resultSubtitle">全市票數持續開出</p></div><span id="resultBadge" class="result-badge">開票中</span></div>
+      <div class="counting-grid"><div class="counting-candidate"><span class="candidate-dot me"></span><div><b>林知遠</b><strong id="myVote">0%</strong></div><div class="vote-track"><i id="myVoteBar"></i></div></div><div class="counting-candidate"><span class="candidate-dot rival"></span><div><b>周以安</b><strong id="rivalVote">0%</strong></div><div class="vote-track"><i id="rivalVoteBar"></i></div></div></div>
+      <p id="resultDetails" class="result-details"></p>
+    </section>
+    <div id="startModal" class="modal">
+      <div class="modal-card">
+        <div class="modal-emblem">E</div><span class="eyebrow">BUILD YOUR CAMPAIGN</span><h1>你的選戰人生，<br>從這座城市開始。</h1>
+        <p>選擇選舉層級，規劃行程、管理資源，在虛構的星灣市迎接決戰日。</p>
+        <label for="levelSelect">選擇選舉層級</label>
+        <select id="levelSelect"><option value="council">議員選舉｜保證金 20 萬</option><option value="mayor" selected>縣市長選舉｜保證金 150 萬</option><option value="legislator">立法委員選舉｜保證金 200 萬</option><option value="president">總統選舉｜保證金 1,500 萬</option></select>
+        <label for="nameInput">候選人姓名</label><input id="nameInput" maxlength="8" value="林知遠">
+        <button id="startButton" class="start-button">開始我的選戰 <span>→</span></button>
+        <small class="fiction-note">本遊戲純屬虛構，與現實政治人物、政黨及選舉無關。</small>
+      </div>
+    </div>
+    <div id="milestoneModal" class="modal hidden"><div class="modal-card milestone-card"><span class="eyebrow">CAMPAIGN MILESTONE</span><h2 id="milestoneTitle">政見發表會</h2><p id="milestoneText"></p><button id="milestoneContinue" class="start-button">進入下一階段 →</button></div></div>
+  </div>
+  <script src="./scene3d.js"></script>
+  <script src="./game.js"></script>
+</body>
+</html>
