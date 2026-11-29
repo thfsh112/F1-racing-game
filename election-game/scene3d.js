@@ -1,6 +1,9 @@
 (() => {
   const T = window.THREE, host = document.getElementById('world');
-  if (!T || !host) { console.error('Three.js 初始化失敗'); document.getElementById('sceneLoading')?.classList.add('done'); return; }
+  if (!T || !host) {
+    const note='3D 函式庫載入失敗，已切換基本遊戲模式。';console.error(note);window.__electionDebug?.(note,'window.THREE='+String(!!T));document.getElementById('sceneLoading')?.classList.add('done');
+    window.CityScene={async travelTo(key){const labels={office:'競選總部',commission:'選委會大樓',nightmarket:'星灣夜市街道',tv:'星灣電視台攝影棚',rally:'大型造勢廣場',fundraiser:'海港會館・募款餐會',newsroom:'市民政策中心',counting:'星灣市開票中心'};const n=document.getElementById('locationName'),h=document.getElementById('sceneHint');if(n)n.textContent=labels[key]||'星灣市';if(h)h.textContent='基本模式：3D 場景未載入';return true;},async playAction(){await new Promise(r=>setTimeout(r,250));return true;},async drawNumber(){return true;},launchFireworks(){},celebrate(){},get current(){return 'city';}};return;
+  }
   const locations = {
     city:{label:'星灣市・城市全景',hint:'俯瞰整座虛構城市',pos:[0,0,0],cam:[17,18,24]},
     office:{label:'競選總部',hint:'團隊正在整理競選行程',pos:[-13,0,4],cam:[-7,8,12]},
