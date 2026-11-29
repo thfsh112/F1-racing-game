@@ -6,9 +6,12 @@
   <meta name="theme-color" content="#101827">
   <title>選戰人生 3D｜虛構選舉模擬</title>
   <link rel="stylesheet" href="./style.css">
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script>
+(function(){var queue=[];window.__electionDebug=function(message,detail){var p=document.getElementById('debugPanel'),l=document.getElementById('debugLog'),line='['+new Date().toLocaleTimeString()+'] '+String(message)+(detail?'\n'+String(detail):'');if(!p||!l){queue.push(line);return;}p.classList.add('has-error');l.textContent=(l.textContent?l.textContent+'\n\n':'')+line;p.classList.remove('collapsed');};window.addEventListener('error',function(e){window.__electionDebug('JavaScript 錯誤：'+(e.message||'未知錯誤'),(e.filename||'')+':'+(e.lineno||0)+':'+(e.colno||0)+'\n'+(e.error&&e.error.stack||''));});window.addEventListener('unhandledrejection',function(e){var r=e.reason;window.__electionDebug('非同步工作錯誤（unhandledrejection）',r&&r.stack||String(r||'無詳細資訊'));});document.addEventListener('DOMContentLoaded',function(){var l=document.getElementById('debugLog');if(l&&queue.length)l.textContent=queue.join('\n\n');});})();
+  </script>
 </head>
 <body>
+  <aside id="debugPanel" class="debug-panel collapsed" aria-live="polite"><button id="debugToggle" class="debug-toggle" type="button" aria-expanded="false">除錯狀態｜正常</button><div class="debug-content"><p>若遊戲無法啟動，請複製以下訊息回報。</p><pre id="debugLog">尚未發現錯誤。</pre><button id="debugCopy" type="button">複製錯誤訊息</button></div></aside>
   <div class="app-shell">
     <header class="topbar">
       <div class="brand"><span class="brand-mark">E</span><div><strong>選戰人生 3D</strong><small>FICTIONAL ELECTION SIMULATOR</small></div></div>
@@ -96,7 +99,14 @@
     </div>
     <div id="milestoneModal" class="modal hidden"><div class="modal-card milestone-card"><span class="eyebrow">CAMPAIGN MILESTONE</span><h2 id="milestoneTitle">政見發表會</h2><p id="milestoneText"></p><button id="milestoneContinue" class="start-button">進入下一階段 →</button></div></div>
   </div>
-  <script src="./scene3d.js"></script>
-  <script src="./game.js"></script>
+  <script>
+(async function(){function loadScript(src,ms){return new Promise(function(resolve,reject){var s=document.createElement('script'),done=false,t=setTimeout(function(){if(done)return;done=true;s.remove();reject(new Error(src+' 載入逾時'));},ms);s.src=src;s.async=true;s.onload=function(){if(done)return;done=true;clearTimeout(t);resolve(true);};s.onerror=function(){if(done)return;done=true;clearTimeout(t);reject(new Error(src+' 載入失敗'));};document.body.appendChild(s);});}
+try{await loadScript('https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js',5000);}catch(e){window.__electionDebug('3D 函式庫載入失敗：遊戲將以基本介面模式啟動。',e.message);}
+try{await loadScript('./scene3d.js',5000);}catch(e){window.__electionDebug('scene3d.js 載入失敗：將略過 3D 場景。',e.message);}
+try{await loadScript('./game.js',5000);}catch(e){window.__electionDebug('game.js 載入失敗：遊戲邏輯無法啟動。',e.message);}
+document.getElementById('sceneLoading')?.classList.add('done');if(!window.__electionGameReady)window.__electionDebug('遊戲程式未回報啟動完成，請檢查錯誤訊息。');})();
+document.getElementById('debugToggle')?.addEventListener('click',function(){var p=document.getElementById('debugPanel');p.classList.toggle('collapsed');this.setAttribute('aria-expanded',String(!p.classList.contains('collapsed')));});
+document.getElementById('debugCopy')?.addEventListener('click',function(){var t=document.getElementById('debugLog').textContent;if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(()=>{this.textContent='已複製';}).catch(()=>{this.textContent='請長按訊息複製';});}else this.textContent='請長按訊息複製';});
+  </script>
 </body>
 </html>
