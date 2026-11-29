@@ -17,7 +17,7 @@
   const material=(color,roughness=.8,metalness=.02)=>new T.MeshStandardMaterial({color,roughness,metalness});
   function addBox(parent,w,h,d,color,x,y,z,rough=.8){const m=new T.Mesh(new T.BoxGeometry(w,h,d),material(color,rough));m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;}
   function makePerson(color=0x57889b){
-    const g=new T.Group(),body=new T.Mesh(new T.CapsuleGeometry(.22,.48,4,8),material(color)),head=new T.Mesh(new T.SphereGeometry(.17,12,10),material(0xe5bd9d));
+    const g=new T.Group(),body=new T.Mesh(new T.CylinderGeometry(.2,.24,.58,10),material(color)),head=new T.Mesh(new T.SphereGeometry(.17,12,10),material(0xe5bd9d));
     body.position.y=.53;head.position.y=.99;g.add(body,head);
     const legs=material(0x29394a);for(let i=0;i<2;i++){const l=new T.Mesh(new T.BoxGeometry(.12,.38,.13),legs);l.position.set(i?.1:-.1,.19,0);g.add(l);}
     g.userData={phase:Math.random()*6.28,dir:Math.random()*6.28,speed:.2+Math.random()*.45};return g;
@@ -44,7 +44,25 @@
     for(const x of [-.9,.9])for(const z of [-.72,.72]){const w=new T.Mesh(new T.CylinderGeometry(.31,.31,.18,14),material(0x202a33));w.rotation.x=Math.PI/2;w.position.set(x,.36,z);g.add(w);}
     addBox(g,1.55,.35,.04,0xf0d18b,.15,1.43,.59);g.position.set(-13,0,8);scene.add(g);return g;
   }
+  function fallbackScene(error){
+    console.error('[CityScene] 3D 初始化失敗，切換基本城市畫面：',error);
+    try {
+      if(!host.querySelector('canvas.city-fallback')){
+        const c=document.createElement('canvas');c.className='city-fallback';c.width=960;c.height=560;c.style.cssText='position:absolute;inset:0;width:100%;height:100%;';
+        const ctx=c.getContext('2d');
+        if(ctx){const sky=ctx.createLinearGradient(0,0,0,560);sky.addColorStop(0,'#8db8cb');sky.addColorStop(.62,'#d6c2a3');sky.addColorStop(1,'#647c78');ctx.fillStyle=sky;ctx.fillRect(0,0,960,560);
+          for(let i=0;i<24;i++){const x=(i*97)%960,w=35+(i*13)%45,h=90+(i*31)%220;ctx.fillStyle=['#6e8795','#87999a','#9c8d86','#718b83'][i%4];ctx.fillRect(x,330-h,w,h);ctx.fillStyle='#f4d99c';for(let yy=350-h;yy<315;yy+=28)for(let xx=x+8;xx<x+w-5;xx+=18)ctx.fillRect(xx,yy,8,12);}
+          ctx.fillStyle='#33434d';ctx.fillRect(0,410,960,80);ctx.fillStyle='#e7d5a8';for(let x=0;x<960;x+=70)ctx.fillRect(x,448,36,5);
+          ctx.fillStyle='#f7fbff';ctx.font='bold 24px sans-serif';ctx.fillText('星灣市・城市全景',28,48);
+        }
+        host.insertBefore(c,host.firstChild);
+      }
+    } catch(fallbackError){ console.error('[CityScene] 基本畫面也無法建立：',fallbackError); }
+    document.getElementById('sceneLoading')?.classList.add('done');
+    initialized=false;
+  }
   function setup(){
+    try {
     scene=new T.Scene();scene.background=new T.Color(0x9ebbc8);scene.fog=new T.Fog(0x9ebbc8,48,125);
     camera=new T.PerspectiveCamera(48,1,.1,250);camera.position.set(...locations.city.cam);camera.lookAt(0,0,0);
     renderer=new T.WebGLRenderer({antialias:true,alpha:false});renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.outputEncoding=T.sRGBEncoding;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;host.insertBefore(renderer.domElement,host.firstChild);
@@ -64,28 +82,37 @@
     for(let i=0;i<40;i++){const p=makePerson([0x5b8b9d,0xb27d6b,0x6d789b,0x8b9a71,0xb39b60][i%5]);p.position.set((Math.random()-.5)*48,0,(Math.random()-.5)*44);scene.add(p);people.push(p);}
     candidate=makePerson(0x2e7f9a);candidate.scale.set(1.15,1.15,1.15);candidate.position.set(-13,0,6);scene.add(candidate);van=createVan();
     window.addEventListener('resize',resize);resize();initialized=true;document.getElementById('sceneLoading')?.classList.add('done');requestAnimationFrame(animate);
+    } catch(error) { fallbackScene(error); }
+    finally { document.getElementById('sceneLoading')?.classList.add('done'); }
   }
-  function resize(){if(!renderer)return;const w=host.clientWidth,h=host.clientHeight;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h,false);}
-  function animate(){requestAnimationFrame(animate);const t=clock.getElapsedTime(),dt=Math.min(clock.getDelta(),.05);
+  function resize(){try{if(!renderer||!camera)return;const w=Math.max(1,host.clientWidth),h=Math.max(1,host.clientHeight);camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h,false);}catch(error){console.warn('[CityScene] resize:',error);}}
+  function animate(){requestAnimationFrame(animate);try{if(!renderer||!scene||!camera||!clock)return;const t=clock.getElapsedTime(),dt=Math.min(clock.getDelta(),.05);
     people.forEach(p=>{p.position.x+=Math.cos(p.userData.dir)*p.userData.speed*dt;p.position.z+=Math.sin(p.userData.dir)*p.userData.speed*dt;p.rotation.y=-p.userData.dir;p.position.y=Math.abs(Math.sin(t*4+p.userData.phase))*.025;if(Math.abs(p.position.x)>29||Math.abs(p.position.z)>29)p.userData.dir+=Math.PI;});
     if(candidate){candidate.position.y=Math.abs(Math.sin(t*2))*.035;if(action==='wave')candidate.rotation.z=Math.sin(t*10)*.15;else if(action==='greet')candidate.rotation.x=Math.sin(t*7)*.1;else if(action==='speech')candidate.rotation.y=Math.sin(t*5)*.12;else candidate.rotation.z=0;}
     if(van)van.position.y=.035*Math.sin(t*5);
     spotlights.forEach((s,i)=>{s.target.position.x=Math.sin(t*.8+i)*9;s.target.position.z=-24+Math.cos(t*.7+i)*3;});
     fireworks=fireworks.filter(f=>{f.life-=dt;f.mesh.position.y+=dt*3.8;if(f.life<=0){scene.remove(f.mesh);return false;}return true;});
     renderer.render(scene,camera);
+    }catch(error){console.warn('[CityScene] 動畫影格錯誤：',error);}
   }
   function tweenVector(obj,key,to,duration=1500){return new Promise(resolve=>{const from=obj[key].clone(),target=new T.Vector3(...to),start=performance.now();function tick(now){const p=Math.min((now-start)/duration,1),e=p<.5?4*p*p*p:1-Math.pow(-2*p+2,3)/2;obj[key].lerpVectors(from,target,e);if(p<1)requestAnimationFrame(tick);else resolve();}requestAnimationFrame(tick);});}
-  async function travelTo(key){if(!initialized)setup();const place=locations[key]||locations.city;current=key;action='idle';
-    const target=place.pos,cam=place.cam;
-    await Promise.all([tweenVector(candidate,'position',[target[0]-1.6,0,target[2]+1.1],1700),tweenVector(van,'position',[target[0]+1.6,0,target[2]+2.8],1700),tweenVector(camera,'position',cam,1800)]);
-    camera.lookAt(target[0],1,target[2]);document.getElementById('locationName').textContent=place.label;document.getElementById('sceneHint').textContent=place.hint;
-    if(key==='rally')spotlights.forEach(s=>s.intensity=4);else spotlights.forEach(s=>s.intensity=1.8);
-    return true;
+  async function travelTo(key){
+    const place=locations[key]||locations.city;current=key;action='idle';
+    try {
+      if(!initialized&&renderer&&camera&&candidate&&van)initialized=true;
+      if(!initialized){document.getElementById('sceneLoading')?.classList.add('done');document.getElementById('locationName').textContent=place.label;document.getElementById('sceneHint').textContent='基本城市模式';return true;}
+      const target=place.pos,cam=place.cam;
+      await Promise.race([Promise.all([tweenVector(candidate,'position',[target[0]-1.6,0,target[2]+1.1],1200),tweenVector(van,'position',[target[0]+1.6,0,target[2]+2.8],1200),tweenVector(camera,'position',cam,1300)]),new Promise(resolve=>setTimeout(resolve,5000))]);
+      camera.lookAt(target[0],1,target[2]);
+      document.getElementById('locationName').textContent=place.label;document.getElementById('sceneHint').textContent=place.hint;
+      if(key==='rally')spotlights.forEach(s=>s.intensity=4);else spotlights.forEach(s=>s.intensity=1.8);
+      return true;
+    } catch(error){console.error('[CityScene] travelTo:',error);document.getElementById('sceneLoading')?.classList.add('done');return false;}
   }
-  async function playAction(kind){action=kind||'idle';await new Promise(r=>setTimeout(r,950));action='idle';}
-  function drawNumber(){return new Promise(resolve=>{const start=performance.now(),duration=1900;function spin(now){const p=Math.min((now-start)/duration,1);candidate.rotation.y=Math.sin(now*.05)*.35;candidate.position.y=.05+Math.abs(Math.sin(now*.025))*.45;if(p<1)requestAnimationFrame(spin);else{candidate.position.y=0;candidate.rotation.y=0;resolve();}}requestAnimationFrame(spin);});}
-  function launchFireworks(){for(let i=0;i<9;i++){const geo=new T.SphereGeometry(.12+Math.random()*.09,8,8),m=new T.MeshBasicMaterial({color:[0xffd36e,0x7ce6e1,0xff8e9b,0xb5a2ff][i%4]});const mesh=new T.Mesh(geo,m);mesh.position.set((Math.random()-.5)*20,5+Math.random()*8,20+(Math.random()-.5)*12);scene.add(mesh);fireworks.push({mesh,life:1.8+Math.random()});}}
+  async function playAction(kind){action=kind||'idle';try{await new Promise(r=>setTimeout(r,650));}finally{action='idle';}}
+  function drawNumber(){return new Promise(resolve=>{if(!candidate){resolve();return;}const start=performance.now(),duration=1400;function spin(now){try{const p=Math.min((now-start)/duration,1);candidate.rotation.y=Math.sin(now*.05)*.35;candidate.position.y=.05+Math.abs(Math.sin(now*.025))*.45;if(p<1)requestAnimationFrame(spin);else{candidate.position.y=0;candidate.rotation.y=0;resolve();}}catch(error){console.warn('[CityScene] drawNumber:',error);resolve();}}requestAnimationFrame(spin);});}
+  function launchFireworks(){if(!scene||!T)return;try{for(let i=0;i<9;i++){const geo=new T.SphereGeometry(.12+Math.random()*.09,8,8),m=new T.MeshBasicMaterial({color:[0xffd36e,0x7ce6e1,0xff8e9b,0xb5a2ff][i%4]});const mesh=new T.Mesh(geo,m);mesh.position.set((Math.random()-.5)*20,5+Math.random()*8,20+(Math.random()-.5)*12);scene.add(mesh);fireworks.push({mesh,life:1.8+Math.random()});}}catch(error){console.warn('[CityScene] fireworks:',error);}}
   function celebrate(){launchFireworks();action='speech';setTimeout(()=>action='idle',2500);}
   window.CityScene={travelTo,playAction,drawNumber,launchFireworks,celebrate,get current(){return current;}};
-  setup();
+  try{setup();}catch(error){fallbackScene(error);}
 })();
