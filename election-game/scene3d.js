@@ -1,6 +1,6 @@
 (() => {
   const T = window.THREE, host = document.getElementById('world');
-  if (!T || !host) { console.error('Three.js 初始化失敗'); return; }
+  if (!T || !host) { console.error('Three.js 初始化失敗'); document.getElementById('sceneLoading')?.classList.add('done'); return; }
   const locations = {
     city:{label:'星灣市・城市全景',hint:'俯瞰整座虛構城市',pos:[0,0,0],cam:[17,18,24]},
     office:{label:'競選總部',hint:'團隊正在整理競選行程',pos:[-13,0,4],cam:[-7,8,12]},
@@ -45,7 +45,34 @@
     addBox(g,1.55,.35,.04,0xf0d18b,.15,1.43,.59);g.position.set(-13,0,8);scene.add(g);return g;
   }
   function fallbackScene(error){
-    console.error('[CityScene] 3D 初始化失敗，切換基本城市畫面：',error);
+    console.error('[CityScene] 3D 初始化失敗，嘗試建立精簡 3D 城市：',error);
+    try {
+      if(T){
+        if(!scene){scene=new T.Scene();}
+        scene.clear();
+        scene.background=new T.Color(0x9ebbc8);
+        if(!camera){camera=new T.PerspectiveCamera(48,1,.1,250);}
+        camera.position.set(...locations.city.cam);camera.lookAt(0,0,0);
+        if(!renderer){
+          renderer=new T.WebGLRenderer({antialias:true,alpha:false});
+          renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+          host.insertBefore(renderer.domElement,host.firstChild);
+        }
+        if(!clock)clock=new T.Clock();
+        scene.add(new T.HemisphereLight(0xd9efff,0x59656c,1.2));
+        const sun=new T.DirectionalLight(0xffe5bf,1.8);sun.position.set(-25,40,20);scene.add(sun);
+        const ground=new T.Mesh(new T.PlaneGeometry(160,160),material(0x758b7c));ground.rotation.x=-Math.PI/2;scene.add(ground);
+        addRoad(0,0,95,9);
+        const simpleBuildings=[[-13,4,8,8,7,0xc2a58a],[13,-8,9,12,8,0x879eaf],[-18,-13,10,5,7,0xd2a06b],[18,13,10,8,8,0x627f9c],[0,-24,18,7,12,0x8b879e],[0,25,16,9,10,0x738a9e]];
+        simpleBuildings.forEach(([x,z,w,h,d,color])=>{try{addBox(scene,w,h,d,color,x,h/2,z);}catch(itemError){console.warn('[CityScene] 略過故障建築：',itemError);}});
+        renderer.setSize(Math.max(1,host.clientWidth),Math.max(1,host.clientHeight),false);
+        renderer.render(scene,camera);
+        initialized=true;
+        requestAnimationFrame(animate);
+        document.getElementById('sceneLoading')?.classList.add('done');
+        return;
+      }
+    } catch(fallback3DError){console.error('[CityScene] 精簡 3D 城市建立失敗，改用 2D 備援：',fallback3DError);}
     try {
       if(!host.querySelector('canvas.city-fallback')){
         const c=document.createElement('canvas');c.className='city-fallback';c.width=960;c.height=560;c.style.cssText='position:absolute;inset:0;width:100%;height:100%;';
@@ -57,7 +84,7 @@
         }
         host.insertBefore(c,host.firstChild);
       }
-    } catch(fallbackError){ console.error('[CityScene] 基本畫面也無法建立：',fallbackError); }
+    } catch(fallbackError){console.error('[CityScene] 基本畫面也無法建立：',fallbackError);}
     document.getElementById('sceneLoading')?.classList.add('done');
     initialized=false;
   }
