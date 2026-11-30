@@ -68,7 +68,7 @@
     try {
     if(type==='announce'){await sceneCall('travelTo','office');await sceneCall('playAction','speech');changeStats({support:2},'候選人 '+state.name+' 正式宣布參選，提出以市民為核心的治理願景。');}
     if(type==='deposit'){await sceneCall('travelTo','commission');await sceneCall('playAction','greet');state.funds-=configs[state.level].deposit;render();floatChange('保證金 -'+money(configs[state.level].deposit),false);news('選委會確認候選人登記完成，保證金已繳交。');}
-    if(type==='draw'){await sceneCall('travelTo','commission');await sceneCall('drawNumber');state.number=1+Math.floor(Math.random()*6);news('號次抽籤完成！'+state.name+' 抽中 '+state.number+' 號。');floatChange('抽中 '+state.number+' 號！',true);}
+    if(type==='draw'){await sceneCall('travelTo','commission');state.number=await sceneCall('drawNumber')||1+Math.floor(Math.random()*6);news('號次抽籤完成！'+state.name+' 抽中 '+state.number+' 號。');floatChange('抽中 '+state.number+' 號！',true);}
     state.prep++;setBusy(false);
     if(state.prep>=3){state.phase='campaign';render();showJourney();news('前置作業全數完成！星灣市選戰正式進入日常競選期。');}
     else{render();showPrep();}
@@ -126,7 +126,7 @@
     const c=activityData[destination].choices[index];if(!c)return;
     if(state.energy<Math.abs(c[4])&&destination!=='rest'){news('體力不足以完成這項活動，請先回總部休息。');return;}
     if(state.funds+c[6]<0){news('經費不足，請前往募款餐會募集資源，或選擇低成本行程。');return;}
-    setBusy(true,'正在進行現場互動…');try{await sceneCall('playAction',c[8]||'greet');
+    setBusy(true,'正在進行現場互動…');try{await sceneCall('playAction',destination==='rally'?'rally':destination==='tv'?'debate':(c[8]||'greet'));
     state.turn++;changeStats({support:c[2],energy:c[4],funds:c[6],days:-1},c[7]);
     $('interactionArea').classList.add('hidden');randomEvent();}catch(error){console.error('[Game] 現場互動錯誤：',error);news('互動動畫發生問題，已解除鎖定。');}finally{setBusy(false);}
     if(state.days<=0){await startElection();return;}
@@ -135,7 +135,7 @@
   }
   async function startElection(){
     state.phase='election';render();$('journeyArea').classList.add('hidden');$('interactionArea').classList.add('hidden');$('actionArea').classList.add('hidden');
-    setBusy(true,'前往星灣市開票中心…');try{await sceneCall('travelTo','counting');}finally{setBusy(false);}
+    setBusy(true,'前往星灣市開票中心…');try{await sceneCall('travelTo','counting');await sceneCall('playAction','counting');}finally{setBusy(false);}
     $('resultsPanel').classList.remove('hidden');$('resultTitle').textContent='決戰開票中心';$('resultSubtitle').textContent='全市票數陸續開出';$('resultBadge').textContent='開票中';
     const myFinal=clamp(state.support+(Math.random()*10-5),5,85),rivalFinal=clamp(state.opponent+(Math.random()*8-4),5,88),total=myFinal+rivalFinal,me=myFinal/total*100,them=rivalFinal/total*100;
     let tick=0;const timer=setInterval(()=>{tick++;const p=Math.min(tick/22,1),shownMe=me*p+(Math.random()-.5)*2,shownThem=them*p+(Math.random()-.5)*2;$('myVote').textContent=clamp(shownMe,0,100).toFixed(1)+'%';$('rivalVote').textContent=clamp(shownThem,0,100).toFixed(1)+'%';$('myVoteBar').style.width=clamp(shownMe,0,100)+'%';$('rivalVoteBar').style.width=clamp(shownThem,0,100)+'%';if(tick>=22){clearInterval(timer);finishElection(me,them);}},140);
@@ -145,7 +145,7 @@
     $('resultBadge').textContent=won?'當選！':'未能當選';$('resultTitle').textContent=won?'恭喜當選！':'選舉結果揭曉';
     $('resultSubtitle').textContent='最終得票率：'+me.toFixed(1)+'%';$('resultDetails').textContent=(won?'恭喜 '+state.name+' 在星灣市選舉中勝出！':'本次選舉由對手周以安勝出，感謝你完成整段選戰。')+' '+(refund?'得票達到遊戲設定門檻，保證金可退還。':'未達遊戲設定的保證金退還門檻，保證金不予退還。')+' 這是一場虛構模擬，結果不代表任何現實選舉。';
     if(refund){const deposit=configs[state.level].deposit;state.funds+=deposit;floatChange('保證金退還 '+money(deposit),true);}
-    if(won)sceneCall('celebrate');news(won?'開票結果：'+state.name+' 當選星灣市'+configs[state.level].name+'！':'開票結果：周以安勝出，星灣市選舉落幕。');
+    if(won)sceneCall('celebrate');else sceneCall('playAction','speech');news(won?'開票結果：'+state.name+' 當選星灣市'+configs[state.level].name+'！':'開票結果：周以安勝出，星灣市選舉落幕。');
     render();$('restartButton').textContent='再玩一次 ↻';
   }
   function restart(){location.reload();}
