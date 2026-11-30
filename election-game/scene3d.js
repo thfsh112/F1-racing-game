@@ -88,7 +88,7 @@ function showNumber(n){drawNumberMesh.material.map?.dispose();drawNumberMesh.mat
 async function drawNumber(){
   if(actionBusy)return null;
   actionBusy=true;motion='draw';floatText('公開抽籤・號次揭曉','#fff0bb');
-  return new Promise(resolve=>{actionRuntime={kind:'draw',elapsed:0,duration:2.15,resolve,number:1+Math.floor(Math.random()*6)};});
+  return new Promise(resolve=>{actionRuntime={kind:'draw',elapsed:0,duration:2.15,resolve,number:1+Math.floor(Math.random()*6),lastFlip:0};});
 }
 const actions={announce:{focus:'office',text:'正式宣布參選',duration:1900,pose:'speech',crowd:true},deposit:{focus:'commission',text:'保證金繳納完成',duration:1650,pose:'confirm',color:'#a8e8c1'},fundraising:{focus:'fundraiser',text:'募款支持力量集結',duration:2200,pose:'greet',crowd:true,color:'#a8e8c1'},parade:{focus:'nightmarket',text:'競選車隊沿街出發',duration:2600,pose:'wave',crowd:true,drive:true},wave:{focus:'nightmarket',text:'候選人向市民揮手',duration:1800,pose:'wave',crowd:true},greet:{focus:'city',text:'候選人與市民互動',duration:1650,pose:'greet',crowd:true},rally:{focus:'rally',text:'造勢晚會・市民集結',duration:2800,pose:'speech',crowd:true,lights:true},debate:{focus:'tv',text:'電視辯論・現場直播',duration:2400,pose:'speech',lights:true},speech:{focus:'newsroom',text:'候選人發表政策',duration:2100,pose:'speech',crowd:true},rest:{focus:'rest',text:'返回總部・恢復體力',duration:1900,pose:'rest'},counting:{focus:'counting',text:'星灣市中央開票',duration:2200,pose:'confirm',crowd:true}};
 async function playAction(kind='greet'){
@@ -136,6 +136,7 @@ function update(delta){
       const p=clamp(r.elapsed/r.duration,0,1),wave=Math.sin(r.elapsed*18);
       drawBox.rotation.y=wave*.22;drawBox.userData.lid.rotation.x=-Math.sin(p*Math.PI)*.95;
       drawBall.position.y=1.9+Math.sin(r.elapsed*18)*.22;drawNumberMesh.rotation.y=wave*.15;
+      if(r.elapsed-r.lastFlip>.12&&p<1){r.lastFlip=r.elapsed;const oldMap=drawNumberMesh.material.map;drawNumberMesh.material.map=texture('第 '+(1+Math.floor(Math.random()*6))+' 號','#fff5d9','#244b62',256,128);drawNumberMesh.material.needsUpdate=true;oldMap?.dispose();}
       if(p>=1){drawBox.rotation.y=0;drawBox.userData.lid.rotation.x=0;drawBall.position.y=1.9;showNumber(r.number);burst('#f5d27d',28);cheer();const done=r.resolve;actionRuntime=null;motion='idle';actionBusy=false;done(r.number);}
     }else{
       if(r.drive){
@@ -152,7 +153,7 @@ function update(delta){
         candidate.userData.arms[1].rotation.z=-1.2-Math.sin(r.elapsed*7)*.12;
       }
       if(r.elapsed>=r.duration){
-        if(r.kind==='rest'){candidate.position.set(-.55,0,4.1);candidate.rotation.y=0;}
+        if(r.kind==='rest'){candidate.rotation.y=0;}
         const done=r.resolve;actionRuntime=null;motion='idle';activeAction=null;actionBusy=false;
         crowdActors.forEach(p=>p.userData.cheer=false);lamps.forEach(l=>{if(l.material.emissive)l.material.emissiveIntensity=.9;});
         done(true);
