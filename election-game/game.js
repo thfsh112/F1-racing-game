@@ -12,7 +12,11 @@
   const news=message=>{$('newsText').textContent=message;};
   let busyWatchdog=null;
   const withTimeout=(promise,ms,label)=>Promise.race([Promise.resolve(promise),new Promise((_,reject)=>setTimeout(()=>reject(new Error(label+' 超時')),ms))]);
-  async function sceneCall(method,...args){try{if(!window.CityScene||typeof CityScene[method]!=='function')throw new Error('3D 場景功能尚未就緒');return await withTimeout(CityScene[method](...args),12000,'場景 '+method);}catch(error){console.error('[Game] '+method+' 失敗：',error);news('場景動畫遇到問題，已略過動畫並繼續流程。');return false;}}
+  async function sceneCall(method,...args){
+    if(!window.CityScene||typeof CityScene[method]!=='function')throw new Error('3D 場景功能尚未就緒');
+    try{return await withTimeout(CityScene[method](...args),12000,'場景 '+method);}
+    catch(error){console.error('[Game] '+method+' 失敗：',error);news('場景動畫未能完成，流程已暫停，請查看錯誤紀錄後重試。');throw error;}
+  }
   function setBusy(on,message='行程進行中…'){
     if(busyWatchdog){clearTimeout(busyWatchdog);busyWatchdog=null;}
     $('busyOverlay').classList.toggle('hidden',!on);$('busyText').textContent=message;state.locked=on;
