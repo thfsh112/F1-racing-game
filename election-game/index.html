@@ -7,11 +7,11 @@
   <title>選戰人生 3D｜虛構選舉模擬</title>
   <link rel="stylesheet" href="./style.css">
   <script>
-(function(){var queue=[];window.__electionDebug=function(message,detail){var p=document.getElementById('debugPanel'),l=document.getElementById('debugLog'),line='['+new Date().toLocaleTimeString()+'] '+String(message)+(detail?'\n'+String(detail):'');if(!p||!l){queue.push(line);return;}p.classList.add('has-error');var toggle=document.getElementById('debugToggle');if(toggle)toggle.textContent='除錯狀態｜發現錯誤';l.textContent=(l.textContent?l.textContent+'\n\n':'')+line;p.classList.remove('collapsed');};window.addEventListener('error',function(e){window.__electionDebug('JavaScript 錯誤：'+(e.message||'未知錯誤'),(e.filename||'')+':'+(e.lineno||0)+':'+(e.colno||0)+'\n'+(e.error&&e.error.stack||''));});window.addEventListener('unhandledrejection',function(e){var r=e.reason;window.__electionDebug('非同步工作錯誤（unhandledrejection）',r&&r.stack||String(r||'無詳細資訊'));});document.addEventListener('DOMContentLoaded',function(){var l=document.getElementById('debugLog');if(l&&queue.length)l.textContent=queue.join('\n\n');});})();
-  </script>
+(function(){var queue=[];window.__electionDebug=function(message,detail){var line='['+new Date().toLocaleTimeString()+'] '+String(message)+(detail?'\\n'+String(detail):''),log=document.getElementById('debugLog'),panel=document.getElementById('debugPanel');if(!log||!panel){queue.push(line);return;}log.textContent=(log.textContent&&log.textContent!=='尚未發現錯誤。'?log.textContent+'\\n\\n':'')+line;panel.classList.add('has-error');};window.addEventListener('error',function(e){window.__electionDebug('JavaScript 錯誤：'+(e.message||'未知錯誤'),(e.filename||'')+':'+(e.lineno||0)+':'+(e.colno||0)+'\\n'+(e.error&&e.error.stack||''));});window.addEventListener('unhandledrejection',function(e){var r=e.reason;window.__electionDebug('非同步工作錯誤',r&&r.stack||String(r||'無詳細資訊'));});document.addEventListener('DOMContentLoaded',function(){var log=document.getElementById('debugLog');if(log&&queue.length)log.textContent=queue.join('\\n\\n');});})();
+</script>
 </head>
 <body>
-  <aside id="debugPanel" class="debug-panel collapsed" aria-live="polite"><button id="debugToggle" class="debug-toggle" type="button" aria-expanded="false" aria-controls="debugContent" aria-label="開啟或收合錯誤回報">除錯狀態｜正常</button><div id="debugContent" class="debug-content"><p>若遊戲無法啟動，請複製以下訊息回報。</p><pre id="debugLog">尚未發現錯誤。</pre><button id="debugCopy" type="button">複製錯誤訊息</button></div></aside>
+  <aside id="debugPanel" class="debug-panel collapsed" aria-live="polite"><button id="debugToggle" class="debug-toggle" type="button" aria-expanded="false" aria-controls="debugContent" aria-label="開啟錯誤紀錄"><span class="debug-dot"></span>錯誤紀錄</button><div id="debugContent" class="debug-content"><div class="debug-heading"><b>錯誤紀錄</b><button id="debugClose" type="button" aria-label="關閉錯誤紀錄">×</button></div><pre id="debugLog">尚未發現錯誤。</pre><button id="debugCopy" type="button">複製錯誤清單</button></div></aside>
   <div class="app-shell">
     <header class="topbar">
       <div class="brand"><span class="brand-mark">E</span><div><strong>選戰人生 3D</strong><small>FICTIONAL ELECTION SIMULATOR</small></div></div>
@@ -26,7 +26,6 @@
           <div class="scene-label"><span class="live-dot"></span><span id="locationName">星灣市・城市全景</span><small id="sceneHint">等待候選人選擇行程</small></div>
           <div class="world-controls"><span>3D CITY SIMULATION</span><span id="cameraStatus">CAM: AUTO</span></div>
           <div id="toastLayer" class="toast-layer"></div>
-          <div id="sceneLoading" class="scene-loading">正在建構星灣市 3D 城市…</div>
         </div>
         <div class="stats-strip">
           <div class="stat-card"><span>支持度</span><strong id="supportValue">42%</strong><div class="meter"><i id="supportBar" style="width:42%"></i></div></div>
@@ -106,6 +105,7 @@ try{await loadScript('./scene3d.js',5000);}catch(e){window.__electionDebug('scen
 try{await loadScript('./game.js',5000);}catch(e){window.__electionDebug('game.js 載入失敗：遊戲邏輯無法啟動。',e.message);}
 document.getElementById('sceneLoading')?.classList.add('done');if(!window.__electionGameReady)window.__electionDebug('遊戲程式未回報啟動完成，請檢查錯誤訊息。');})();
 document.getElementById('debugToggle')?.addEventListener('click',function(){var p=document.getElementById('debugPanel');p.classList.toggle('collapsed');this.setAttribute('aria-expanded',String(!p.classList.contains('collapsed')));});
+document.getElementById('debugClose')?.addEventListener('click',function(){var p=document.getElementById('debugPanel'),b=document.getElementById('debugToggle');p.classList.add('collapsed');b?.setAttribute('aria-expanded','false');});
 document.getElementById('debugCopy')?.addEventListener('click',function(){var t=document.getElementById('debugLog').textContent;if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(()=>{this.textContent='已複製';}).catch(()=>{this.textContent='請長按訊息複製';});}else this.textContent='請長按訊息複製';});
   </script>
 </body>
