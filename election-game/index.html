@@ -100,9 +100,9 @@
   </div>
   <script>
 (async function(){function loadScript(src,ms){return new Promise(function(resolve,reject){var s=document.createElement('script'),done=false,t=setTimeout(function(){if(done)return;done=true;s.remove();reject(new Error(src+' 載入逾時'));},ms);s.src=src;s.async=true;s.onload=function(){if(done)return;done=true;clearTimeout(t);resolve(true);};s.onerror=function(){if(done)return;done=true;clearTimeout(t);reject(new Error(src+' 載入失敗'));};document.body.appendChild(s);});}
-try{await loadScript('https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js',5000);}catch(e){window.__electionDebug('3D 函式庫載入失敗：遊戲將以基本介面模式啟動。',e.message);}
-try{await loadScript('./scene3d.js',5000);}catch(e){window.__electionDebug('scene3d.js 載入失敗：將略過 3D 場景。',e.message);}
-try{await loadScript('./game.js',5000);}catch(e){window.__electionDebug('game.js 載入失敗：遊戲邏輯無法啟動。',e.message);}
+try{await loadScript('https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js',15000);}catch(e){window.__electionDebug('3D 函式庫載入失敗：遊戲將以基本介面模式啟動。',e.message);}
+try{await loadScript('./scene3d.js',15000);}catch(e){window.__electionDebug('scene3d.js 載入失敗：將略過 3D 場景。',e.message);}
+try{await loadScript('./game.js',15000);}catch(e){window.__electionDebug('game.js 載入失敗：遊戲邏輯無法啟動。',e.message);}
 document.getElementById('sceneLoading')?.classList.add('done');if(!window.__electionGameReady)window.__electionDebug('遊戲程式未回報啟動完成，請檢查錯誤訊息。');})();
 document.getElementById('debugToggle')?.addEventListener('click',function(){var p=document.getElementById('debugPanel');p.classList.toggle('collapsed');this.setAttribute('aria-expanded',String(!p.classList.contains('collapsed')));});
 document.getElementById('debugClose')?.addEventListener('click',function(){var p=document.getElementById('debugPanel'),b=document.getElementById('debugToggle');p.classList.add('collapsed');b?.setAttribute('aria-expanded','false');});
