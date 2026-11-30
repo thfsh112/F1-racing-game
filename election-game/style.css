@@ -7,14 +7,23 @@
 @media(max-width:980px){.game-layout{grid-template-columns:1fr}.world{height:58vh;min-height:390px}.side-panel{display:grid;grid-template-columns:1fr 1fr}.candidate-card,.progress-card{min-width:0}.action-card,.side-footer{grid-column:1/-1}.side-footer{padding-bottom:8px}}
 @media(max-width:600px){body{padding:0 10px 20px}.topbar{height:63px;gap:9px;margin-bottom:10px}.brand{min-width:auto;flex:1}.brand-mark{width:34px;height:34px}.brand strong{font-size:12px}.brand small{font-size:7px}.ticker{display:none}.world{height:48vh;min-height:300px;border-radius:12px}.scene-label{left:12px;top:12px;font-size:12px}.stats-strip{grid-template-columns:repeat(2,1fr);gap:7px;margin-top:8px}.stat-card{padding:10px}.stat-card strong{font-size:18px;margin:4px 0 7px}.side-panel{display:flex;gap:9px;margin-top:10px}.candidate-card,.progress-card,.action-card{padding:13px}.candidate-card h1{font-size:22px}.journey-grid{grid-template-columns:repeat(4,1fr);gap:5px}.journey-button{min-height:59px;font-size:18px}.journey-button span{font-size:8px}.action-area{gap:7px}.action-button{padding:8px;min-height:59px}.counting-grid{grid-template-columns:1fr;gap:16px}.modal-card{padding:23px}.modal-card h1{font-size:25px}}
 
-/* In-game diagnostic panel */
-.debug-panel{position:fixed;right:12px;bottom:12px;z-index:1000;width:min(430px,calc(100vw - 24px));max-height:48vh;border:1px solid #54718e;border-radius:12px;background:#0b1625f2;color:#eaf4ff;box-shadow:0 12px 40px #0008;overflow:hidden;font-family:'DM Sans','Noto Sans TC',sans-serif}
+
+/* Compact diagnostic capsule: stays clear of game controls and stat cards */
+.debug-panel{position:fixed;top:84px;right:10px;bottom:auto;z-index:30;width:min(390px,calc(100vw - 20px));max-height:42vh;border:1px solid #54718e;border-radius:12px;background:#0b1625f5;color:#eaf4ff;box-shadow:0 12px 40px #0008;overflow:hidden;font-family:'DM Sans','Noto Sans TC',sans-serif;pointer-events:auto}
 .debug-panel.has-error{border-color:#ef9b83;box-shadow:0 0 0 2px #ef9b8330,0 12px 40px #0008}
-.debug-toggle{width:100%;padding:10px 13px;border:0;background:#172a40;color:#9ce5d4;text-align:left;font:700 11px inherit;cursor:pointer}
-.debug-panel.has-error .debug-toggle{background:#542d32;color:#ffe0d8}
-.debug-content{padding:10px 12px;max-height:calc(48vh - 40px);overflow:auto}
+.debug-toggle{display:flex;align-items:center;gap:7px;width:auto;min-width:112px;max-width:calc(100vw - 20px);min-height:32px;padding:7px 11px;border:1px solid #49627d;border-radius:999px;background:#172a40;color:#9ce5d4;text-align:left;font-family:inherit;font-size:10px;font-weight:800;cursor:pointer;box-shadow:0 4px 14px #0005}
+.debug-panel.has-error .debug-toggle{background:#542d32;color:#ffe0d8;border-color:#a85e5b}
+.debug-panel.collapsed{width:auto;max-height:36px;border:0;background:transparent;box-shadow:none;overflow:visible}
+.debug-content{padding:10px 12px;max-height:calc(42vh - 40px);overflow:auto;border-radius:0 0 12px 12px}
 .debug-content p{margin:0 0 8px;color:#a9bad0;font-size:10px}
-.debug-content pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:26vh;overflow:auto;margin:0;padding:9px;border-radius:7px;background:#050c15;color:#ffd5c9;font:10px/1.5 ui-monospace,monospace}
-.debug-content button{margin-top:8px;padding:6px 10px;border:1px solid #49627d;border-radius:7px;background:#1c334c;color:#eaf4ff;font-size:10px}
+.debug-content pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:24vh;overflow:auto;margin:0;padding:9px;border-radius:7px;background:#050c15;color:#ffd5c9;font:10px/1.5 ui-monospace,monospace}
+.debug-content button{margin-top:8px;padding:7px 11px;border:1px solid #49627d;border-radius:7px;background:#1c334c;color:#eaf4ff;font-size:10px}
 .debug-panel.collapsed .debug-content{display:none}
-@media(max-width:600px){.debug-panel{right:7px;bottom:7px;width:min(360px,calc(100vw - 14px));max-height:42vh}.debug-content{max-height:calc(42vh - 40px)}}
+@media(max-width:600px){
+  .debug-panel{top:calc(69px + env(safe-area-inset-top));right:7px;bottom:auto;width:min(340px,calc(100vw - 14px));max-height:34vh}
+  .debug-panel.collapsed{width:auto;max-height:34px}
+  .debug-toggle{min-height:30px;min-width:0;padding:6px 9px;font-size:9px;opacity:.92}
+  .debug-content{max-height:calc(34vh - 38px);padding:8px}
+  .debug-content p{font-size:9px}
+  .debug-content pre{max-height:20vh;font-size:9px}
+}
