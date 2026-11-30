@@ -26,7 +26,7 @@
     counting:{pos:[0,0,25],cam:[5,8,35],look:[0,2,25],hint:'開票中心與即時票數揭曉'}
   };
   let scene,camera,renderer,clock,cityGroup,candidate,van,vanWheels=[],crowd=[],flags=[],spotlights=[],fireworks=[],numberBoard,drawBox,drawLid,stageLights=[];
-  let current='city',motion='idle',motionUntil=0,ready=false,raf=false;
+  let current='city',motion='idle',motionUntil=0,ready=false,raf=false,worldEffects=[];
   const v=(x,y,z)=>new T.Vector3(x,y,z);
   const mat=(color,roughness=.78,metalness=.02,extra={})=>new T.MeshStandardMaterial({color,roughness,metalness,...extra});
   function addMesh(parent,geo,material,x=0,y=0,z=0){const m=new T.Mesh(geo,material);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;}
@@ -281,6 +281,33 @@
     numberBoard.material.map.dispose();numberBoard.material.map=makeTextTexture('第 '+number+' 號','#173b59','#ffe29a');numberBoard.material.needsUpdate=true;
     motion='idle';return number;
   }
+
+  function showActionBanner(text,color='#ffe29a'){
+    if(!scene)return;
+    const cv=document.createElement('canvas');cv.width=640;cv.height=128;const ctx=cv.getContext('2d');
+    ctx.fillStyle='rgba(13,38,57,.88)';ctx.fillRect(0,0,640,128);ctx.strokeStyle=color;ctx.lineWidth=5;ctx.strokeRect(4,4,632,120);
+    ctx.fillStyle=color;ctx.font='bold 48px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(text,320,66);
+    const tex=new T.CanvasTexture(cv);tex.encoding=T.sRGBEncoding;
+    const mesh=addMesh(scene,new T.PlaneGeometry(5.4,1.08),new T.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false,side:T.DoubleSide}),candidate?candidate.position.x:0,candidate?candidate.position.y+2.25:4,candidate?candidate.position.z:0);
+    mesh.userData.baseY=mesh.position.y;worldEffects.push({mesh,life:2.4});
+  }
+  function cheerCrowd(duration=1900){crowd.forEach(p=>p.userData.cheer=true);setTimeout(()=>crowd.forEach(p=>p.userData.cheer=false),duration);}
+  async function performAction(kind='greet'){
+    if(kind==='draw'){showActionBanner('公開號次抽籤');return await drawNumber();}
+    if(kind==='announce'){showActionBanner('正式宣布參選');cheerCrowd();return await playAction('speech');}
+    if(kind==='deposit'){showActionBanner('候選人登記・保證金完成');return await playAction('greet');}
+    if(kind==='fundraising'){showActionBanner('募款餐會・支持力量集結');cheerCrowd(1500);return await playAction('greet');}
+    if(kind==='parade'){if(current!=='nightmarket')await travelTo('nightmarket');showActionBanner('競選車隊沿街出發','#9de9f1');cheerCrowd(2400);return await playAction('wave');}
+    if(kind==='rest'){showActionBanner('總部休息・恢復體力','#a9e7c4');return await playAction('rest');}
+    if(kind==='counting'){showActionBanner('星灣市・正式開票');cheerCrowd(1700);return await playAction('counting');}
+    if(kind==='debate'){showActionBanner('電視辯論・現場直播','#9de9f1');return await playAction('debate');}
+    if(kind==='rally'){showActionBanner('造勢晚會・市民集結');cheerCrowd(2500);return await playAction('rally');}
+    if(kind==='speech'){showActionBanner('候選人發表談話','#9de9f1');return await playAction('speech');}
+    if(kind==='wave'){showActionBanner('候選人向市民揮手','#9de9f1');cheerCrowd(1800);return await playAction('wave');}
+    if(kind==='greet'){showActionBanner('候選人與市民互動','#9de9f1');cheerCrowd(1200);return await playAction('greet');}
+    return await playAction(kind);
+  }
+
   function launchFireworks(){
     if(!scene)return;
     for(let i=0;i<18;i++){const color=[0xffd36e,0x7ce6e1,0xff8e9b,0xb5a2ff][i%4];const m=addMesh(scene,new T.SphereGeometry(.13+Math.random()*.1,8,8),new T.MeshBasicMaterial({color}), (Math.random()-.5)*22,7+Math.random()*7,24+(Math.random()-.5)*14);fireworks.push({mesh:m,life:2.1+Math.random()});}
@@ -300,8 +327,9 @@
     if(van){van.position.y=.025*Math.sin(t*5);vanWheels.forEach(w=>{w.rotation.z+=dt*1.2;});}
     stageLights.forEach((x,i)=>{x.light.target.position.x=Math.sin(t*.8+i)*8;x.light.intensity=current==='rally'?3.7+Math.sin(t*7+i)*1.2:2.4;});
     fireworks=fireworks.filter(f=>{f.life-=dt;f.mesh.position.y+=dt*3.5;if(f.life<=0){scene.remove(f.mesh);f.mesh.geometry.dispose();f.mesh.material.dispose();return false;}return true;});
+    worldEffects=worldEffects.filter(e=>{e.life-=dt;e.mesh.position.y=e.mesh.userData.baseY+(2.4-e.life)*.65;e.mesh.material.opacity=Math.max(0,Math.min(1,e.life/.45));if(e.life<=0){scene.remove(e.mesh);e.mesh.geometry.dispose();e.mesh.material.map.dispose();e.mesh.material.dispose();return false;}return true;});
     renderer.render(scene,camera);
   }
-  window.CityScene={travelTo,playAction,drawNumber,launchFireworks,celebrate,get current(){return current;}};
+  window.CityScene={travelTo,playAction,performAction,drawNumber,launchFireworks,celebrate,get current(){return current;}};
   try{setup();}catch(error){fallback(error);}
 })();
