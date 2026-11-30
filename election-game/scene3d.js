@@ -1,335 +1,88 @@
 (() => {
-  const T=window.THREE,host=document.getElementById('world');
-  const labels={city:'星灣市・城市全景',office:'競選總部',commission:'選委會大樓',nightmarket:'星灣夜市街道',tv:'星灣電視台攝影棚',rally:'大型造勢廣場',fundraiser:'海港會館・募款餐會',newsroom:'市民政策中心',counting:'星灣市開票中心'};
-  if(!T||!host){
-    const note='3D 函式庫載入失敗，已切換基本遊戲模式。';
-    window.__electionDebug?.(note,'window.THREE='+String(!!T));
-    document.getElementById('sceneLoading')?.classList.add('done');
-    let active='city';
-    window.CityScene={
-      async travelTo(key){active=key;const n=document.getElementById('locationName'),h=document.getElementById('sceneHint');if(n)n.textContent=labels[key]||'星灣市';if(h)h.textContent='基本模式：3D 場景未載入';await new Promise(r=>setTimeout(r,450));return true;},
-      async playAction(){await new Promise(r=>setTimeout(r,650));return true;},
-      async drawNumber(){await new Promise(r=>setTimeout(r,850));return 1+Math.floor(Math.random()*6);},
-      launchFireworks(){},celebrate(){},get current(){return active;}
-    };return;
-  }
-
-  const locations={
-    city:{pos:[0,0,0],cam:[17,17,25],look:[0,2,0],hint:'彩色街區、競選車隊與市民生活'},
-    office:{pos:[-13,0,5],cam:[-7,7,13],look:[-13,2,5],hint:'競選團隊集合與策略會議'},
-    commission:{pos:[13,0,-8],cam:[20,7,1],look:[13,2,-8],hint:'候選人登記與公開號次抽籤'},
-    nightmarket:{pos:[-18,0,-13],cam:[-10,6,-4],look:[-18,2,-13],hint:'宣傳車沿街前進，與夜市民眾互動'},
-    tv:{pos:[18,0,13],cam:[12,6,21],look:[18,2,13],hint:'攝影棚雙講台與現場辯論'},
-    rally:{pos:[0,0,-24],cam:[8,10,-13],look:[0,3,-24],hint:'舞台燈光、旗海與群眾歡呼'},
-    fundraiser:{pos:[23,0,-17],cam:[30,7,-7],look:[23,2,-17],hint:'支持者餐會與募款交流'},
-    newsroom:{pos:[-25,0,17],cam:[-17,7,25],look:[-25,2,17],hint:'政策發表、媒體提問與市民問答'},
-    counting:{pos:[0,0,25],cam:[5,8,35],look:[0,2,25],hint:'開票中心與即時票數揭曉'}
-  };
-  let scene,camera,renderer,clock,cityGroup,candidate,van,vanWheels=[],crowd=[],flags=[],spotlights=[],fireworks=[],numberBoard,drawBox,drawLid,stageLights=[];
-  let current='city',motion='idle',motionUntil=0,ready=false,raf=false,worldEffects=[];
-  const v=(x,y,z)=>new T.Vector3(x,y,z);
-  const mat=(color,roughness=.78,metalness=.02,extra={})=>new T.MeshStandardMaterial({color,roughness,metalness,...extra});
-  function addMesh(parent,geo,material,x=0,y=0,z=0){const m=new T.Mesh(geo,material);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;}
-  function box(parent,w,h,d,color,x,y,z,rough=.78){return addMesh(parent,new T.BoxGeometry(w,h,d),mat(color,rough),x,y,z);}
-  function makeTextTexture(text,bg='#17445b',fg='#fff3d6'){
-    const c=document.createElement('canvas');c.width=512;c.height=128;const ctx=c.getContext('2d');
-    ctx.fillStyle=bg;ctx.fillRect(0,0,512,128);ctx.fillStyle=fg;ctx.font='bold 48px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(text,256,66);
-    const tex=new T.CanvasTexture(c);tex.encoding=T.sRGBEncoding;return tex;
-  }
-  function addSign(parent,text,w,x,y,z,bg='#17445b'){
-    const m=addMesh(parent,new T.PlaneGeometry(w,.62),new T.MeshBasicMaterial({map:makeTextTexture(text,bg),side:T.DoubleSide}),x,y,z);
-    return m;
-  }
-  function addSky(){
-    const c=document.createElement('canvas');c.width=1024;c.height=512;const ctx=c.getContext('2d');
-    const g=ctx.createLinearGradient(0,0,0,512);g.addColorStop(0,'#45a9df');g.addColorStop(.48,'#a8d9ed');g.addColorStop(.78,'#f6d6aa');g.addColorStop(1,'#f4b98e');ctx.fillStyle=g;ctx.fillRect(0,0,1024,512);
-    for(let i=0;i<8;i++){ctx.fillStyle='rgba(255,255,255,.22)';ctx.beginPath();ctx.ellipse(80+i*145,130+(i%3)*32,85,19,0,0,Math.PI*2);ctx.fill();}
-    const tex=new T.CanvasTexture(c);tex.encoding=T.sRGBEncoding;
-    const sky=addMesh(scene,new T.SphereGeometry(180,32,20),new T.MeshBasicMaterial({map:tex,side:T.BackSide}),0,0,0);sky.material.depthWrite=false;
-  }
-  function makePerson(shirt=0x367f9a,scale=1){
-    const g=new T.Group();g.scale.setScalar(scale);
-    const skin=mat(0xe9bd9c),cloth=mat(shirt),pants=mat(0x26384b),hair=mat(0x302b2b);
-    // Three.js r128 does not include CapsuleGeometry. Build capsule-like limbs
-    // from supported cylinders and spheres so NPC creation works on the CDN version.
-    const torso=addMesh(g,new T.CylinderGeometry(.22,.22,.48,12),cloth,0,.82,0);
-    addMesh(g,new T.SphereGeometry(.22,12,10),cloth,0,1.06,0);
-    addMesh(g,new T.SphereGeometry(.22,12,10),cloth,0,.58,0);
-    const head=addMesh(g,new T.SphereGeometry(.19,14,12),skin,0,1.42,0);head.scale.set(.9,1.08,.9);
-    addMesh(g,new T.SphereGeometry(.195,12,8),hair,0,1.53,-.035).scale.set(1,.55,1);
-    const leftLeg=addMesh(g,new T.BoxGeometry(.13,.42,.15),pants,-.105,.28,0);
-    const rightLeg=addMesh(g,new T.BoxGeometry(.13,.42,.15),pants,.105,.28,0);
-    function makeArm(parent,side){
-      const arm=new T.Group();arm.position.set(side*.25,1.02,0);parent.add(arm);
-      const upper=addMesh(arm,new T.CylinderGeometry(.075,.075,.34,10),cloth,0,-.2,0);
-      upper.rotation.z=side*.25;
-      addMesh(arm,new T.SphereGeometry(.075,10,8),cloth,0,-.03,0);
-      addMesh(arm,new T.SphereGeometry(.075,10,8),cloth,0,-.37,0);
-      return arm;
-    }
-    const leftArm=makeArm(g,-1);
-    const rightArm=makeArm(g,1);
-    g.userData={leftArm,rightArm,leftLeg,rightLeg,head,torso,phase:Math.random()*6.28,baseY:0};
-    return g;
-  }
-  function addBuilding(x,z,w,h,d,color,label,accent){
-    const g=new T.Group();g.position.set(x,0,z);scene.add(g);
-    box(g,w,h,d,color,0,h/2,0);
-    box(g,w+.28,.22,d+.28,accent||0x42566a,0,h+.11,0);
-    for(let yy=1.05;yy<h-.4;yy+=1.25)for(let xx=-w/2+.48;xx<w/2-.2;xx+=1.05){
-      const win=box(g,.42,.48,.035,0xc5e8ed,xx,yy,d/2+.025,.25);win.material.emissive=new T.Color(0x456b78);win.material.emissiveIntensity=.18;
-    }
-    if(label){
-      box(g,Math.min(w*.86,6),.72,.13,0x173e58,0,h*.69,d/2+.09);
-      const sign=addSign(g,label,Math.min(w*.84,5.8),0,h*.69+.02,d/2+.17,'#17445b');sign.scale.y=1.05;
-    }
-    return g;
-  }
-  function road(x,z,w,d,horizontal=true){
-    box(scene,w,.09,d,0x303943,x,.045,z,.98);
-    box(scene,w,.11,.18,0x1c2731,x,.1,z-d/2+.2);
-    box(scene,w,.11,.18,0x1c2731,x,.1,z+d/2-.2);
-    if(horizontal){for(let xx=x-w/2+2;xx<x+w/2-1;xx+=4)box(scene,1.75,.025,.13,0xf4df9e,xx,.105,z,.5);}
-    else{for(let zz=z-d/2+2;zz<z+d/2-1;zz+=4)box(scene,.13,.025,1.75,0xf4df9e,x,.105,zz,.5);}
-    for(let side of [-1,1])for(let zz=z-d/2+1;zz<z+d/2-1;zz+=7)if(!horizontal)box(scene,.55,.04,.13,0xf7f2dc,x+side*.8,.12,zz);
-  }
-  function addFlag(x,z,color=0xe94f62,scale=1){
-    const pole=addMesh(scene,new T.CylinderGeometry(.045,.06,3.6,8),mat(0x526271),x,1.8,z);
-    const cloth=addMesh(scene,new T.PlaneGeometry(1.45,.78,8,5),new T.MeshStandardMaterial({color,side:T.DoubleSide,roughness:.9}),x+.72,2.85,z);
-    cloth.userData.flag=true;cloth.userData.phase=Math.random()*6;cloth.scale.setScalar(scale);flags.push(cloth);
-    return {pole,cloth};
-  }
-  function makeVan(){
-    const g=new T.Group();
-    box(g,3.5,.72,1.65,0x167d9c,0,1,0,.35);
-    box(g,1.45,.82,1.48,0xd9edf0,-.6,1.72,0,.28);
-    box(g,.9,.58,.04,0x9dd9e4,-.6,1.75,.76,.2);
-    box(g,1.15,.4,.05,0xf3d38c,.55,1.3,.84,.4);
-    addSign(g,'星灣市民車隊',1.3,.55,1.31,.875,'#b64c4c');
-    for(const x of [-1.15,1.15])for(const z of [-.88,.88]){
-      const w=addMesh(g,new T.CylinderGeometry(.34,.34,.2,18),mat(0x202a33),x,.43,z);w.rotation.x=Math.PI/2;vanWheels.push(w);
-      addMesh(g,new T.CylinderGeometry(.16,.16,.205,16),mat(0xb9c6cb),x,.43,z).rotation.x=Math.PI/2;
-    }
-    box(g,1.5,.16,1.35,0x0f536c,0,2.25,0);
-    const speaker=mat(0x202936);for(const x of [-.5,.5])addMesh(g,new T.CylinderGeometry(.22,.22,.22,14),speaker,x,2.48,0).rotation.x=Math.PI/2;
-    g.position.set(-13,0,7);scene.add(g);return g;
-  }
-  function createCandidate(){
-    const g=makePerson(0x176c91,1.28);g.position.set(-13,2.35,7);scene.add(g);
-    // podium-like safety rail on campaign vehicle is separate, candidate stands visibly above roof
-    return g;
-  }
-  function makeCrowd(){
-    const palette=[0xe7a56b,0x5c91ad,0x9d7190,0x6d9878,0xe0cf8c,0x7581b0];
-    for(let i=0;i<66;i++){
-      const p=makePerson(palette[i%palette.length],.78+Math.random()*.22);
-      const side=i%2===0?-1:1,row=Math.floor(i/2);
-      p.position.set(side*(7+Math.random()*3),0,-22+row*.62+(Math.random()-.5)*.4);
-      p.userData.baseY=0;scene.add(p);crowd.push(p);
-    }
-  }
-  function createStage(){
-    box(scene,16,.7,4,0x29364e,0,.35,-27);
-    box(scene,15,.25,.35,0xe3b85e,0,3.9,-28.7);
-    box(scene,15,3,.25,0x214f70,0,2.25,-29);
-    addSign(scene,'星灣市・市民之夜',10,0,2.3,-28.82,'#164f70');
-    for(let i=0;i<8;i++){
-      const light=addMesh(scene,new T.CylinderGeometry(.12,.12,.28,12),mat(0xffd36d),-6+i*1.7,4.1,-28);
-      const sp=new T.SpotLight([0xffd36d,0x70d8ed,0xff7eaa,0xb69cff][i%4],2.6,42,Math.PI/7,.4,1);
-      sp.position.set(-7+i*2,8,-27);sp.target.position.set(0,1,-18);scene.add(sp,sp.target);spotlights.push(sp);stageLights.push({mesh:light,light:sp,phase:i});
-    }
-  }
-  function createStudio(){
-    box(scene,14,.18,10,0x26334b,18,.12,13);
-    box(scene,14,5,.2,0x173b5b,18,2.6,8);
-    box(scene,13,.12,.18,0x67d9e8,18,4.9,7.85);
-    addSign(scene,'STAR BAY LIVE',7,18,3.7,7.82,'#164a6a');
-    for(const x of [14,22]){
-      box(scene,1.8,1.5,1.1,0x6b8296,x,.85,12);
-      box(scene,1.5,.16,.8,0xe5c579,x,1.65,12);
-      addMesh(scene,new T.CylinderGeometry(.12,.12,.16,12),mat(0x8ddce4),x,1.8,12);
-    }
-    for(let i=0;i<4;i++){const sp=new T.SpotLight(0x9cecff,2.4,25,Math.PI/6,.4,1);sp.position.set(12+i*4,8,13);sp.target.position.set(18,1,13);scene.add(sp,sp.target);spotlights.push(sp);}
-  }
-  function createDrawStage(){
-    box(scene,8,.35,5,0x3a526b,13,.18,-8);
-    box(scene,2.8,1.05,1.8,0x8d6549,13,.9,-8,.48);
-    drawBox=new T.Group();drawBox.position.set(13,1.65,-8);scene.add(drawBox);
-    box(drawBox,1.25,.95,1.25,0x9a704c,0,0,0,.45);
-    drawLid=box(drawBox,1.35,.18,1.35,0xc08d5b,0,.52,0,.4);
-    const knob=addMesh(drawBox,new T.SphereGeometry(.12,10,8),mat(0xf3d18a),0,.66,.1);
-    numberBoard=new T.Mesh(new T.PlaneGeometry(1.8,1.25),new T.MeshBasicMaterial({map:makeTextTexture('抽籤中','#173b59','#ffe29a'),side:T.DoubleSide}));
-    numberBoard.position.set(13,3.1,-9.1);scene.add(numberBoard);
-  }
-  function createDecor(){
-    // trees, sidewalk planters, storefronts and campaign pennants
-    for(let i=0;i<24;i++){
-      const x=(Math.random()-.5)*76,z=(Math.random()-.5)*68;
-      if(Math.abs(x)<9||Math.abs(z)<6)continue;
-      addMesh(scene,new T.CylinderGeometry(.1,.16,1.25,7),mat(0x79573e),x,.62,z);
-      addMesh(scene,new T.SphereGeometry(.8,10,9),mat([0x4b8065,0x5e9068,0x648b72][i%3]),x,1.65,z);
-    }
-    for(let i=0;i<9;i++){
-      const x=-24+i*2.6;
-      box(scene,1.55,1.15,1.35,[0xc36d51,0xe0ae5d,0x57939b][i%3],x,.58,-16);
-      box(scene,1.7,.14,1.48,0xf5d89a,x,1.22,-16);
-      addSign(scene,['小吃','茶飲','星灣市集'][i%3],1.35,x,1.4,-15.3,'#8c4141');
-    }
-    for(let i=0;i<15;i++){const x=-27+i*3.8;addFlag(x,-11,[0xf05d65,0xf1c45c,0x45a9bb,0x8a79c4][i%4],.8);}
-    for(let i=0;i<10;i++){const x=-18+i*4;addFlag(x,-23,[0xf05d65,0xf1c45c,0x45a9bb][i%3],.95);}
-    // road lamps
-    for(let i=0;i<12;i++){
-      const x=-30+i*5;
-      addMesh(scene,new T.CylinderGeometry(.045,.065,4,8),mat(0x465767),x,2,-5);
-      addMesh(scene,new T.SphereGeometry(.16,10,8),mat(0xffe4a8,.4,.05,{emissive:0xffbd65,emissiveIntensity:.35}),x,4,-5);
-    }
-  }
-  function setup(){
-    try{
-      scene=new T.Scene();scene.background=new T.Color(0x8bc5df);scene.fog=new T.Fog(0x9bc8d9,85,165);
-      addSky();
-      camera=new T.PerspectiveCamera(48,1,.1,280);camera.position.set(...locations.city.cam);camera.lookAt(...locations.city.look);
-      renderer=new T.WebGLRenderer({antialias:true,alpha:false});renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.8));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.outputEncoding=T.sRGBEncoding;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.18;host.insertBefore(renderer.domElement,host.firstChild);
-      clock=new T.Clock();scene.add(new T.HemisphereLight(0xdff5ff,0x53645d,1.35));
-      const sun=new T.DirectionalLight(0xffe6c4,2.4);sun.position.set(-35,55,28);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-70;sun.shadow.camera.right=70;sun.shadow.camera.top=70;sun.shadow.camera.bottom=-70;sun.shadow.bias=-.00025;scene.add(sun);
-      const ground=addMesh(scene,new T.PlaneGeometry(190,190),mat(0x78977f),0,0,0);ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;
-      road(0,0,100,10,true);road(-5,-10,8,82,false);road(13,10,8,78,false);road(0,22,92,8,true);road(-20,0,8,65,false);
-      addBuilding(-13,5,9,9,8,0xe0b58d,'競選總部',0x775b53);
-      addBuilding(13,-8,10,13,9,0x91b7c9,'選委會',0x536c84);
-      addBuilding(-18,-13,11,6,8,0xe5b36f,'星灣夜市',0x9d684d);
-      addBuilding(18,13,11,9,9,0x739bb4,'星灣電視台',0x405d79);
-      addBuilding(0,-24,18,8,13,0xd2a0a5,'造勢廣場',0x81566d);
-      addBuilding(23,-17,11,8,9,0xd5b88b,'海港會館',0x8c7252);
-      addBuilding(-25,17,11,8,9,0x8db6a4,'市民政策中心',0x547a70);
-      addBuilding(0,25,17,10,11,0x879dbd,'開票中心',0x4f6381);
-      for(let i=0;i<27;i++){const x=(Math.random()-.5)*90,z=(Math.random()-.5)*86;if(Math.abs(x)<9||Math.abs(z)<7)continue;addBuilding(x,z,3+Math.random()*4,5+Math.random()*13,3+Math.random()*4,[0xc58e76,0x8da9b2,0xb5a17e,0x8e91b0,0x7b9c87][i%5],'',[0x596b78,0x6d7e8a,0x7a685d][i%3]);}
-      createDecor();makeCrowd();createStage();createStudio();createDrawStage();
-      for(let i=0;i<30;i++){const p=makePerson([0x4c879c,0xb47e69,0x6d789b,0x829b71,0xb59a5e][i%5],.82);p.position.set((Math.random()-.5)*65,0,(Math.random()-.5)*62);scene.add(p);crowd.push(p);}
-      van=makeVan();candidate=createCandidate();
-      window.addEventListener('resize',resize);resize();ready=true;document.getElementById('sceneLoading')?.classList.add('done');
-      if(!raf){raf=true;requestAnimationFrame(animate);}
-    }catch(error){fallback(error);}
-  }
-  function fallback(error){
-    console.error('[CityScene] 建立場景失敗：',error);window.__electionDebug?.('3D 場景建立失敗',error?.stack||String(error));
-    try{
-      scene=new T.Scene();scene.background=new T.Color(0x9bc8df);camera=new T.PerspectiveCamera(48,1,.1,250);camera.position.set(...locations.city.cam);camera.lookAt(0,0,0);
-      renderer=renderer||new T.WebGLRenderer({antialias:true});host.insertBefore(renderer.domElement,host.firstChild);
-      scene.add(new T.HemisphereLight(0xffffff,0x65705e,1.5));const sun=new T.DirectionalLight(0xffe4c2,2);sun.position.set(-20,40,20);scene.add(sun);
-      const floor=addMesh(scene,new T.PlaneGeometry(150,150),mat(0x77927c));floor.rotation.x=-Math.PI/2;
-      road(0,0,80,9,true);for(let i=0;i<12;i++)addBuilding((i-6)*8,-10,5,5+(i%4)*2,6,[0xc58e76,0x8da9b2,0xb5a17e][i%3],'');
-      van=makeVan();candidate=createCandidate();resize();ready=true;if(!raf){raf=true;requestAnimationFrame(animate);}
-    }catch(e){window.__electionDebug?.('精簡 3D 場景也無法建立',e?.stack||String(e));}
-    document.getElementById('sceneLoading')?.classList.add('done');
-  }
-  function resize(){if(!renderer||!camera)return;const w=Math.max(1,host.clientWidth),h=Math.max(1,host.clientHeight);camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h,false);}
-  function smoothMove(obj,to,duration=1100){
-    return new Promise(resolve=>{if(!obj){resolve();return;}const from=obj.position.clone(),target=v(...to),start=performance.now();
-      function tick(now){const p=Math.min((now-start)/duration,1),e=p<.5?4*p*p*p:1-Math.pow(-2*p+2,3)/2;obj.position.lerpVectors(from,target,e);if(p<1)requestAnimationFrame(tick);else resolve();}requestAnimationFrame(tick);
-    });
-  }
-  function smoothCamera(to,look,duration=1200){
-    return new Promise(resolve=>{const from=camera.position.clone(),target=v(...to),startLook=camera.userData.lookAt||v(0,1,0),targetLook=v(...look),start=performance.now();
-      function tick(now){const p=Math.min((now-start)/duration,1),e=1-Math.pow(1-p,3);camera.position.lerpVectors(from,target,e);const focus=startLook.clone().lerp(targetLook,e);camera.lookAt(focus);camera.userData.lookAt=focus;if(p<1)requestAnimationFrame(tick);else resolve();}requestAnimationFrame(tick);
-    });
-  }
-  async function driveRoute(place){
-    const origin=van.position.clone(),end=v(place[0]+1.4,0,place[2]+2.8);
-    const mid=origin.clone().lerp(end,.5).add(v(0,0,-3.5));
-    const start=performance.now(),duration=1900;
-    await new Promise(resolve=>{function tick(now){const p=Math.min((now-start)/duration,1),e=p*p*(3-2*p);const a=origin.clone().lerp(mid,e),b=mid.clone().lerp(end,e);van.position.copy(a.lerp(b,e));candidate.position.set(van.position.x,2.35,van.position.z);van.rotation.y=Math.atan2(end.x-origin.x,end.z-origin.z);candidate.rotation.y=van.rotation.y;camera.position.lerpVectors(v(origin.x+7,7,origin.z+9),v(end.x+7,7,end.z+9),e);camera.lookAt(van.position.x,1.6,van.position.z);if(p<1)requestAnimationFrame(tick);else resolve();}requestAnimationFrame(tick);});
-    van.position.copy(end);candidate.position.set(end.x,2.35,end.z);
-    vanWheels.forEach(w=>w.rotation.z+=8);
-  }
-  async function travelTo(key){
-    const place=locations[key]||locations.city;current=key;motion='idle';motionUntil=0;
-    try{
-      if(!ready){document.getElementById('locationName').textContent=labels[key]||labels.city;return true;}
-      const movingCampaign=key==='nightmarket'||key==='rally';
-      if(movingCampaign){
-        await driveRoute(place.pos);
-        await smoothCamera(place.cam,place.look,700);
-      }else{
-        const target=place.pos;
-        await Promise.all([
-          smoothMove(van,[target[0]+1.5,0,target[2]+2.6],1250),
-          smoothMove(candidate,[target[0]-1.2,2.35,target[2]+2.6],1250),
-          smoothCamera(place.cam,place.look,1350)
-        ]);
-      }
-      document.getElementById('locationName').textContent=labels[key]||labels.city;
-      document.getElementById('sceneHint').textContent=place.hint;
-      const camStatus=document.getElementById('cameraStatus');if(camStatus)camStatus.textContent='CAM: '+key.toUpperCase();
-      stageLights.forEach(x=>x.light.intensity=key==='rally'?4.4:2.6);
-      if(key==='rally')crowd.forEach(p=>{if(p.position.z>-19&&p.position.z<-12)p.userData.cheer=true;});
-      return true;
-    }catch(error){console.error('[CityScene] travelTo:',error);window.__electionDebug?.('場景移動失敗',error?.stack||String(error));return false;}
-  }
-  async function playAction(kind='idle'){
-    motion=kind;motionUntil=performance.now()+((kind==='speech'||kind==='draw')?1900:1350);
-    if(kind==='rally'){crowd.forEach(p=>p.userData.cheer=true);stageLights.forEach(x=>x.light.intensity=5);}
-    if(kind==='debate'){motionUntil=performance.now()+2100;}
-    await new Promise(r=>setTimeout(r,kind==='speech'||kind==='debate'?1850:kind==='draw'?1500:1200));
-    if(kind==='rally')crowd.forEach(p=>p.userData.cheer=false);
-    motion='idle';return true;
-  }
-  async function drawNumber(){
-    if(!drawBox||!numberBoard){await new Promise(r=>setTimeout(r,900));return 1+Math.floor(Math.random()*6);}
-    const number=1+Math.floor(Math.random()*6);motion='draw';const start=performance.now();
-    await new Promise(resolve=>{function tick(now){const p=Math.min((now-start)/1500,1);drawBox.rotation.y=Math.sin(p*Math.PI*8)*.18;drawLid.rotation.x=-Math.sin(p*Math.PI)*.8;if(candidate){candidate.position.y=2.35+Math.sin(p*Math.PI*5)*.15;candidate.userData.rightArm.rotation.x=-Math.sin(p*Math.PI*8)*.65;}if(p<1)requestAnimationFrame(tick);else resolve();}requestAnimationFrame(tick);});
-    drawBox.rotation.y=0;drawLid.rotation.x=0;candidate.position.y=2.35;
-    numberBoard.material.map.dispose();numberBoard.material.map=makeTextTexture('第 '+number+' 號','#173b59','#ffe29a');numberBoard.material.needsUpdate=true;
-    motion='idle';return number;
-  }
-
-  function showActionBanner(text,color='#ffe29a'){
-    if(!scene)return;
-    const cv=document.createElement('canvas');cv.width=640;cv.height=128;const ctx=cv.getContext('2d');
-    ctx.fillStyle='rgba(13,38,57,.88)';ctx.fillRect(0,0,640,128);ctx.strokeStyle=color;ctx.lineWidth=5;ctx.strokeRect(4,4,632,120);
-    ctx.fillStyle=color;ctx.font='bold 48px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(text,320,66);
-    const tex=new T.CanvasTexture(cv);tex.encoding=T.sRGBEncoding;
-    const mesh=addMesh(scene,new T.PlaneGeometry(5.4,1.08),new T.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false,side:T.DoubleSide}),candidate?candidate.position.x:0,candidate?candidate.position.y+2.25:4,candidate?candidate.position.z:0);
-    mesh.userData.baseY=mesh.position.y;worldEffects.push({mesh,life:2.4});
-  }
-  function cheerCrowd(duration=1900){crowd.forEach(p=>p.userData.cheer=true);setTimeout(()=>crowd.forEach(p=>p.userData.cheer=false),duration);}
-  async function performAction(kind='greet'){
-    if(kind==='draw'){showActionBanner('公開號次抽籤');return await drawNumber();}
-    if(kind==='announce'){showActionBanner('正式宣布參選');cheerCrowd();return await playAction('speech');}
-    if(kind==='deposit'){showActionBanner('候選人登記・保證金完成');return await playAction('greet');}
-    if(kind==='fundraising'){showActionBanner('募款餐會・支持力量集結');cheerCrowd(1500);return await playAction('greet');}
-    if(kind==='parade'){if(current!=='nightmarket')await travelTo('nightmarket');showActionBanner('競選車隊沿街出發','#9de9f1');cheerCrowd(2400);return await playAction('wave');}
-    if(kind==='rest'){showActionBanner('總部休息・恢復體力','#a9e7c4');return await playAction('rest');}
-    if(kind==='counting'){showActionBanner('星灣市・正式開票');cheerCrowd(1700);return await playAction('counting');}
-    if(kind==='debate'){showActionBanner('電視辯論・現場直播','#9de9f1');return await playAction('debate');}
-    if(kind==='rally'){showActionBanner('造勢晚會・市民集結');cheerCrowd(2500);return await playAction('rally');}
-    if(kind==='speech'){showActionBanner('候選人發表談話','#9de9f1');return await playAction('speech');}
-    if(kind==='wave'){showActionBanner('候選人向市民揮手','#9de9f1');cheerCrowd(1800);return await playAction('wave');}
-    if(kind==='greet'){showActionBanner('候選人與市民互動','#9de9f1');cheerCrowd(1200);return await playAction('greet');}
-    return await playAction(kind);
-  }
-
-  function launchFireworks(){
-    if(!scene)return;
-    for(let i=0;i<18;i++){const color=[0xffd36e,0x7ce6e1,0xff8e9b,0xb5a2ff][i%4];const m=addMesh(scene,new T.SphereGeometry(.13+Math.random()*.1,8,8),new T.MeshBasicMaterial({color}), (Math.random()-.5)*22,7+Math.random()*7,24+(Math.random()-.5)*14);fireworks.push({mesh:m,life:2.1+Math.random()});}
-  }
-  function celebrate(){launchFireworks();motion='speech';motionUntil=performance.now()+2600;crowd.forEach(p=>p.userData.cheer=true);setTimeout(()=>crowd.forEach(p=>p.userData.cheer=false),2600);}
-  function animate(){
-    requestAnimationFrame(animate);if(!renderer||!scene||!camera)return;
-    const t=clock.getElapsedTime(),dt=Math.min(clock.getDelta(),.05),active=performance.now()<motionUntil;
-    crowd.forEach(p=>{p.position.y=p.userData.cheer&&active?Math.abs(Math.sin(t*9+p.userData.phase))*.22:Math.abs(Math.sin(t*3+p.userData.phase))*.025;p.rotation.z=p.userData.cheer&&active?Math.sin(t*8+p.userData.phase)*.08:0;});
-    flags.forEach(f=>{const a=f.geometry.attributes.position;for(let i=0;i<a.count;i++){const x=a.getX(i),y=a.getY(i);a.setZ(i,Math.sin(t*3+x*3+f.userData.phase)*.12*(x+.7));}a.needsUpdate=true;f.geometry.computeVertexNormals();});
-    if(candidate&&active){
-      const d=candidate.userData;
-      if(motion==='wave'){d.rightArm.rotation.z=-Math.abs(Math.sin(t*7))*.95;candidate.rotation.y=Math.sin(t*2)*.12;}
-      else if(motion==='speech'||motion==='debate'){d.rightArm.rotation.z=-.65-Math.sin(t*5)*.22;d.leftArm.rotation.z=.3+Math.sin(t*4)*.12;candidate.rotation.y=Math.sin(t*3)*.08;}
-      else if(motion==='greet'){d.rightArm.rotation.x=-.7+Math.sin(t*6)*.15;}
-    }else if(candidate){candidate.userData.rightArm.rotation.set(0,0,0);candidate.userData.leftArm.rotation.set(0,0,0);candidate.rotation.y=0;}
-    if(van){van.position.y=.025*Math.sin(t*5);vanWheels.forEach(w=>{w.rotation.z+=dt*1.2;});}
-    stageLights.forEach((x,i)=>{x.light.target.position.x=Math.sin(t*.8+i)*8;x.light.intensity=current==='rally'?3.7+Math.sin(t*7+i)*1.2:2.4;});
-    fireworks=fireworks.filter(f=>{f.life-=dt;f.mesh.position.y+=dt*3.5;if(f.life<=0){scene.remove(f.mesh);f.mesh.geometry.dispose();f.mesh.material.dispose();return false;}return true;});
-    worldEffects=worldEffects.filter(e=>{e.life-=dt;e.mesh.position.y=e.mesh.userData.baseY+(2.4-e.life)*.65;e.mesh.material.opacity=Math.max(0,Math.min(1,e.life/.45));if(e.life<=0){scene.remove(e.mesh);e.mesh.geometry.dispose();e.mesh.material.map.dispose();e.mesh.material.dispose();return false;}return true;});
-    renderer.render(scene,camera);
-  }
-  window.CityScene={travelTo,playAction,performAction,drawNumber,launchFireworks,celebrate,get current(){return current;}};
-  try{setup();}catch(error){fallback(error);}
+'use strict';
+const T=window.THREE,host=document.getElementById('world'),label=document.getElementById('locationName'),hint=document.getElementById('sceneHint'),status=document.getElementById('cameraStatus');
+const names={city:'星灣市・中央大道',office:'競選總部',commission:'選舉委員會',nightmarket:'星灣夜市街區',tv:'星灣電視台',rally:'市民造勢廣場',fundraiser:'海港會館',newsroom:'市民政策中心',counting:'中央開票中心',rest:'競選總部休息區'};
+const spots={city:[15,11,17,0,1,0],office:[-10,8,7,-7,1,0],commission:[10,8,-10,7,1,-12],nightmarket:[-12,8,12,-6,1,8],tv:[12,7,9,8,2,3],rally:[0,10,-17,0,2,-18],fundraiser:[-12,8,-9,-8,1,-10],newsroom:[8,7,17,5,1,10],counting:[13,8,-15,9,2,-18],rest:[-10,7,8,-8,1,8]};
+let scene,camera,renderer,clock,world,candidate,van,drawBox,drawBall,drawNumberMesh,location='city',motion='idle',activeAction=null,actionBusy=false;
+const flags=[],crowdActors=[],lamps=[],effects=[],particles=[];
+const v=(x,y,z)=>new T.Vector3(x,y,z),clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+function mat(c,r=.8,m=.02,e={}){return new T.MeshStandardMaterial({color:c,roughness:r,metalness:m,...e});}
+function mesh(p,g,m,x=0,y=0,z=0){const o=new T.Mesh(g,m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;p.add(o);return o;}
+function group(p,x=0,y=0,z=0){const o=new T.Group();o.position.set(x,y,z);p.add(o);return o;}
+function box(p,w,h,d,c,x,y,z){return mesh(p,new T.BoxGeometry(w,h,d),mat(c),x,y,z);}
+function cyl(p,a,b,h,c,x,y,z,n=12){return mesh(p,new T.CylinderGeometry(a,b,h,n),mat(c),x,y,z);}
+function ball(p,r,c,x,y,z){return mesh(p,new T.SphereGeometry(r,14,10),mat(c),x,y,z);}
+function texture(text,bg='#17445e',fg='#fff0cb',w=512,h=128){const c=document.createElement('canvas');c.width=w;c.height=h;const q=c.getContext('2d');q.fillStyle=bg;q.fillRect(0,0,w,h);q.fillStyle=fg;q.font='bold '+Math.floor(h*.44)+'px sans-serif';q.textAlign='center';q.textBaseline='middle';q.fillText(text,w/2,h/2,w-20);const t=new T.CanvasTexture(c);t.encoding=T.sRGBEncoding;return t;}
+function sign(p,text,w,x,y,z,bg='#174a67'){return mesh(p,new T.PlaneGeometry(w,w*.24),new T.MeshStandardMaterial({map:texture(text,bg),roughness:.6,side:T.DoubleSide}),x,y,z);}
+function road(){
+const grass=mesh(world,new T.PlaneGeometry(100,100),mat('#789b68'),0,-.18,0);grass.rotation.x=-Math.PI/2;
+const asphalt=mesh(world,new T.PlaneGeometry(13,90),mat('#303943',.98),0,-.08,0);asphalt.rotation.x=-Math.PI/2;
+for(const x of [-6.4,6.4])box(world,.42,.22,90,'#d2cbbd',x,.08,0);
+for(let z=-43;z<44;z+=7)box(world,.14,.025,3.5,'#f1d68f',0,.012,z);
+for(let z=-38;z<=38;z+=19)for(let i=-4;i<=4;i++)box(world,.48,.025,4.2,'#f6f0e5',i*.62,.015,z);
+for(const side of [-1,1]){const walk=mesh(world,new T.PlaneGeometry(5.2,90),mat('#bcb5a4'),side*9.2,-.02,0);walk.rotation.x=-Math.PI/2;for(let z=-42;z<43;z+=5)box(world,5.2,.06,.12,'#d9d1c0',side*9.2,.06,z);}
+}
+function building(x,z,w,h,d,color,title,accent){
+const b=group(world,x,0,z);box(b,w,h,d,color,0,h/2,0);box(b,w+.3,.24,d+.3,accent||'#e5b66b',0,h+.12,0);
+box(b,w*.9,.35,.16,'#efe1c7',0,h-.5,d/2+.09);sign(b,title,Math.min(w*.9,5),0,h-.48,d/2+.19,accent||'#174a67');
+const floors=Math.max(2,Math.floor(h/1.8));for(let f=0;f<floors;f++){const y=1.05+f*1.48;for(let col=-1;col<=1;col++){const wx=col*w*.27;box(b,w*.16,.78,.075,f%2?'#8fc4d4':'#b6e0e6',wx,y,d/2+.055);box(b,w*.18,.08,.09,'#e7d7b8',wx,y-.43,d/2+.06);}}
+for(const side of [-1,1])for(let f=0;f<floors;f++)box(b,.08,.8,d*.16,f%2?'#a5d7e2':'#73aabd',side*w/2+.045,1.1+f*1.45,0);
+if(title==='選舉委員會'||title==='中央開票中心')ball(b,.34,'#e5c16c',0,h+.5,0);return b;
+}
+function flag(x,z,color,scale=1){const g=group(world,x,0,z);cyl(g,.045,.06,3.7,'#d8d5cc',0,1.85,0,10);const geo=new T.PlaneGeometry(1.15*scale,.72*scale,12,8);mesh(g,geo,mat(color,.9,0,{side:T.DoubleSide}),.62*scale,3.1,0);flags.push({geo,base:geo.attributes.position.array.slice(),phase:Math.random()*6.28});}
+function person(shirt='#3d8fa2',scale=1){
+const p=group(world);p.scale.setScalar(scale);p.userData={phase:Math.random()*6.28,speed:.25+Math.random()*.4,cheer:false,walk:true};
+cyl(p,.22,.27,.65,shirt,0,1.02,0);ball(p,.22,'#dba77f',0,1.52,0);const hair=ball(p,.225,'#42362f',0,1.64,-.025);hair.scale.set(1,.55,1);
+p.userData.arms=[];for(const side of [-1,1]){const a=group(p,side*.27,1.24,0);cyl(a,.085,.1,.38,shirt,0,-.17,0);ball(a,.09,'#dba77f',0,-.39,0);p.userData.arms.push(a);const leg=group(p,side*.13,.72,0);cyl(leg,.105,.12,.48,'#34445a',0,-.22,0);box(leg,.15,.12,.28,'#252b32',0,-.47,.06);p.userData[side<0?'legL':'legR']=leg;}return p;
+}
+function makeCandidate(){candidate=person('#f0a34b',1.18);candidate.position.set(-.55,0,4.1);candidate.userData.candidate=true;box(candidate,.46,.08,.05,'#fff0c9',0,1.13,.23);}
+function makeVan(){
+van=group(world,1.8,0,3.8);box(van,2.05,.9,3.5,'#f1f1e9',0,1.05,0);box(van,1.95,.12,3.35,'#d64e54',0,1.53,0);
+box(van,1.78,.55,1.3,'#a9d7e3',0,2.02,-.55);box(van,1.8,.12,1.55,'#f4f2e8',0,2.35,-.55);sign(van,'星灣市・候選人 林知遠',1.65,0,1.1,1.78);
+van.userData.wheels=[];for(const x of [-.92,.92])for(const z of [-1.1,1.1]){const w=mesh(van,new T.CylinderGeometry(.38,.38,.2,18),mat('#242a30'),x,.52,z);w.rotation.z=Math.PI/2;van.userData.wheels.push(w);}
+const pole=group(van,0,2.5,-.25);cyl(pole,.055,.055,.9,'#d8dce0',0,.45,0);ball(pole,.16,'#303943',0,.93,0);const horn=mesh(van,new T.ConeGeometry(.3,.45,16,1,true),mat('#34424d'),0,2.8,.55);horn.rotation.x=Math.PI;
+}
+function furniture(){
+for(const side of [-1,1])for(let z=-34;z<=34;z+=12){const g=group(world,side*6.1,0,z);cyl(g,.075,.11,4.8,'#35434a',0,2.4,0);box(g,.11,.11,1.1,'#35434a',side*.42,4.6,0);const light=ball(g,.24,'#ffe4a1',side*.85,4.48,0);light.material=mat('#ffe5a7',.25,.05,{emissive:'#ffbd54',emissiveIntensity:.9});lamps.push(light);box(world,1.1,.5,1.1,'#a68a6a',side*11.1,.25,z);for(let i=0;i<4;i++)ball(world,.26,['#4f925b','#679f60','#75a65e'][i%3],side*11.1+(Math.random()-.5)*.55,.72,z+(Math.random()-.5)*.55);}
+for(let z=-32;z<=32;z+=16){const p=group(world,0,0,z);cyl(p,.035,.035,2.6,'#d2d1c8',0,1.3,0);box(p,1.4,.08,.08,'#e8e1ce',0,2.5,0);for(const x of [-.45,.45])ball(p,.13,'#f5e8bd',x,2.42,0);}
+}
+function makeCrowd(){const colors=['#e0a05b','#4d9a9b','#bb6c68','#6d83b3','#8b9d5a','#b58bba','#e0c36d'];for(let i=0;i<38;i++){const side=i%2?1:-1,z=-27+Math.random()*54,x=side*(7.3+Math.random()*2.5),p=person(colors[i%colors.length],.72+Math.random()*.18);p.position.set(x,0,z);p.userData.homeZ=z;p.userData.homeX=x;crowdActors.push(p);}}
+function stage(){const g=group(world,0,0,-23);box(g,12,.5,4,'#4b5966',0,.25,0);box(g,11,.35,.35,'#c84c58',0,2.5,1.65);box(g,10,2,.18,'#203b55',0,1.35,1.6);sign(g,'星灣市・市民之夜',8,0,2.65,1.82,'#173c58');for(let x=-4;x<=4;x+=2){const s=mesh(g,new T.ConeGeometry(1.15,5,18,1,true),new T.MeshBasicMaterial({color:x%4?'#5ad9e9':'#f4cb75',transparent:true,opacity:.13,side:T.DoubleSide}),x,3.2,-1);s.rotation.x=Math.PI;}}
+function studio(){const g=group(world,13,0,-13);box(g,10,.3,7,'#313d51',0,.15,0);box(g,8,3,.25,'#1d344d',0,1.7,-3.1);sign(g,'星灣電視台・LIVE',6,0,3.35,-2.92,'#9d3547');for(let x=-3;x<=3;x+=3){cyl(g,.08,.08,3.8,'#48586a',x,2,1);const l=ball(g,.35,x?'#f0c66d':'#6ddbe8',x,3.9,1);l.material=mat(l.material.color,.2,.05,{emissive:l.material.color,emissiveIntensity:1.3});lamps.push(l);}box(g,2.8,.8,1.1,'#3e5e76',0,.8,.2);}
+function drawStage(){const g=group(world,12,0,12);box(g,5,.3,4,'#5b6670',0,.15,0);drawBox=group(g,0,.5,0);box(drawBox,1.4,1.15,1.15,'#d5a64c',0,.62,0);box(drawBox,1.48,.12,1.22,'#f0d18b',0,1.25,0);drawBox.userData.lid=mesh(drawBox,new T.BoxGeometry(1.5,.13,1.3),mat('#edca83'),0,1.35,-.02);drawBall=ball(drawBox,.27,'#f3f1e7',0,1.9,0);drawNumberMesh=sign(drawBox,'?',.7,0,2.35,.05,'#fff5d9');sign(g,'公開抽籤區',3.4,0,2.2,2.05,'#24546c');}
+function environment(){
+scene=new T.Scene();scene.background=new T.Color('#83b9d1');scene.fog=new T.Fog('#a8c6cf',34,105);camera=new T.PerspectiveCamera(48,1,.1,220);camera.position.set(15,11,17);camera.lookAt(0,1,0);
+scene.add(new T.HemisphereLight('#d8f2ff','#59614b',1.25));scene.add(new T.AmbientLight('#fff',.42));
+const sun=new T.DirectionalLight('#fff1d4',2.25);sun.position.set(-18,28,16);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-38;sun.shadow.camera.right=38;sun.shadow.camera.top=38;sun.shadow.camera.bottom=-38;sun.shadow.bias=-.0002;scene.add(sun);
+const fill=new T.DirectionalLight('#7ac8ef',.62);fill.position.set(18,12,-18);scene.add(fill);const warm=new T.PointLight('#ffbd76',1.2,42);warm.position.set(-10,9,-20);scene.add(warm);
+world=group(scene);road();building(-13,-20,7,9,8,'#d7a77e','競選總部','#a84e50');building(13,-23,8,13,8,'#b6c8d2','選舉委員會','#28617a');building(-14,2,7,7,8,'#dfc48e','星灣夜市','#9b5438');building(14,4,8,10,8,'#b3a8c8','電視台','#593f7c');building(-14,24,7,8,8,'#d8a4a0','市民政策中心','#9c4d5c');building(14,25,8,11,8,'#b6c8aa','海港會館','#367b68');building(-23,-5,6,12,7,'#8daebd','海風商業大樓','#32647c');building(23,10,6,15,7,'#d6b38b','星灣百貨','#a35a39');
+stage();studio();drawStage();furniture();makeCrowd();for(let z=-29;z<=29;z+=7){flag(-5.8,z,['#d64d59','#e5b64d','#3d8fa2'][Math.abs(Math.floor(z/7))%3],.9);flag(5.8,z,['#e5b64d','#d64d59','#3d8fa2'][Math.abs(Math.floor(z/7)+1)%3],.9);}makeVan();makeCandidate();
+const cloudMat=new T.MeshBasicMaterial({color:'#edf6f2',transparent:true,opacity:.48});for(let i=0;i<10;i++){const c=mesh(world,new T.SphereGeometry(1.7+Math.random()*1.6,12,8),cloudMat.clone(),-25+Math.random()*50,17+Math.random()*9,-35+Math.random()*70);c.scale.set(1.8,.35,.75);c.castShadow=false;}
+}
+function resize(){if(!renderer||!camera)return;const w=Math.max(1,host.clientWidth),h=Math.max(1,host.clientHeight);camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h,false);}
+function cameraTo(pos,look,duration=900){const from=camera.position.clone(),to=v(...pos),lookFrom=camera.userData.lookAt||v(0,1,0),lookTo=v(...look),start=performance.now();return new Promise(resolve=>{function step(now){const p=clamp((now-start)/duration,0,1),e=p*p*(3-2*p);camera.position.lerpVectors(from,to,e);const focus=lookFrom.clone().lerp(lookTo,e);camera.lookAt(focus);camera.userData.lookAt=focus;if(p<1)requestAnimationFrame(step);else resolve();}requestAnimationFrame(step);});}
+function focus(key,d=850){const a=spots[key]||spots.city;return cameraTo(a.slice(0,3),a.slice(3,6),d);}
+async function travelTo(key){if(!names[key])key='city';location=key;if(label)label.textContent=names[key];if(hint)hint.textContent='鏡頭移動中・城市實景持續運作';if(status)status.textContent='CAM: '+key.toUpperCase();await focus(key,950);if(hint)hint.textContent='現場互動準備就緒';return true;}
+function cheer(){crowdActors.forEach(p=>{p.userData.cheer=true;p.userData.cheerUntil=performance.now()+2200;});}
+function floatText(text,color='#ffe6a3'){const tex=texture(text,'#18354b',color,640,128),m=mesh(world,new T.PlaneGeometry(5.5,1.1),new T.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false,side:T.DoubleSide}),candidate.position.x,4.25,candidate.position.z);effects.push({mesh:m,life:2.7,base:m.position.y});}
+function burst(color='#ffd56f',n=34){for(let i=0;i<n;i++){const m=mesh(world,new T.SphereGeometry(.08+Math.random()*.08,8,6),new T.MeshBasicMaterial({color,transparent:true}),candidate.position.x+(Math.random()-.5)*3,2+Math.random()*2,candidate.position.z+(Math.random()-.5)*3);particles.push({mesh:m,life:1.2+Math.random()*1.1,velocity:v((Math.random()-.5)*2,1+Math.random()*2,(Math.random()-.5)*2)});}}
+function driveVan(target,duration=2300){const from=van.position.clone(),to=v(target[0],0,target[1]),start=performance.now();return new Promise(resolve=>{function step(now){const p=clamp((now-start)/duration,0,1),e=p*p*(3-2*p);van.position.lerpVectors(from,to,e);van.rotation.y=Math.atan2(to.x-from.x,to.z-from.z);candidate.position.set(van.position.x-.15,2.43,van.position.z+.1);candidate.rotation.y=van.rotation.y;(van.userData.wheels||[]).forEach(w=>w.rotation.x+=.18);if(p<1)requestAnimationFrame(step);else resolve();}requestAnimationFrame(step);});}
+function showNumber(n){drawNumberMesh.material.map?.dispose();drawNumberMesh.material.dispose();drawNumberMesh.geometry.dispose();drawNumberMesh.parent.remove(drawNumberMesh);drawNumberMesh=sign(drawBox,'第 '+n+' 號',1.6,0,2.35,.05,'#fff4d9');}
+async function drawNumber(){await focus('commission',850);floatText('公開抽籤・號次揭曉','#fff0bb');const start=performance.now();await new Promise(resolve=>{function step(now){const p=clamp((now-start)/1750,0,1),wave=Math.sin(p*Math.PI*12);drawBox.rotation.y=wave*.18;drawBox.userData.lid.rotation.x=-Math.sin(p*Math.PI)*.95;drawBall.position.y=1.9+Math.sin(p*Math.PI*8)*.25;candidate.userData.arms[1].rotation.z=-.8-Math.abs(wave)*.8;if(p<1)requestAnimationFrame(step);else{drawBox.rotation.y=0;drawBox.userData.lid.rotation.x=0;drawBall.position.y=1.9;resolve();}}requestAnimationFrame(step);});const n=1+Math.floor(Math.random()*6);showNumber(n);burst('#f5d27d',26);cheer();candidate.userData.arms[1].rotation.z=-1.5;await new Promise(r=>setTimeout(r,450));candidate.userData.arms[1].rotation.z=0;return n;}
+const actions={announce:{focus:'office',text:'正式宣布參選',duration:1900,pose:'speech',crowd:true},deposit:{focus:'commission',text:'保證金繳納完成',duration:1650,pose:'confirm',color:'#a8e8c1'},fundraising:{focus:'fundraiser',text:'募款支持力量集結',duration:2200,pose:'greet',crowd:true,color:'#a8e8c1'},parade:{focus:'nightmarket',text:'競選車隊沿街出發',duration:2600,pose:'wave',crowd:true,drive:true},wave:{focus:'nightmarket',text:'候選人向市民揮手',duration:1800,pose:'wave',crowd:true},greet:{focus:'city',text:'候選人與市民互動',duration:1650,pose:'greet',crowd:true},rally:{focus:'rally',text:'造勢晚會・市民集結',duration:2800,pose:'speech',crowd:true,lights:true},debate:{focus:'tv',text:'電視辯論・現場直播',duration:2400,pose:'speech',lights:true},speech:{focus:'newsroom',text:'候選人發表政策',duration:2100,pose:'speech',crowd:true},rest:{focus:'rest',text:'返回總部・恢復體力',duration:1900,pose:'rest'},counting:{focus:'counting',text:'星灣市中央開票',duration:2200,pose:'confirm',crowd:true}};
+async function playAction(kind='greet'){const a=actions[kind]||actions.greet;if(actionBusy)return false;actionBusy=true;activeAction=kind;try{if(a.focus!==location)await travelTo(a.focus);await focus(a.focus,650);floatText(a.text,a.color||'#ffe7a6');if(a.crowd)cheer();if(a.lights)lamps.forEach(l=>{if(l.material.emissive)l.material.emissiveIntensity=2.2;});motion=a.pose;if(kind==='deposit')burst('#9ce2c2',30);if(kind==='fundraising')burst('#8be2c0',36);if(kind==='rally')burst('#f3c66e',52);if(kind==='counting')burst('#b4e2ff',35);if(a.drive)await driveVan([-2,-10],a.duration);else await new Promise(r=>setTimeout(r,a.duration));if(kind==='rest'){candidate.position.set(-.55,0,4.1);candidate.rotation.y=0;van.position.set(1.8,0,3.8);}if(kind==='counting')burst('#f4d17a',45);return true;}finally{motion='idle';crowdActors.forEach(p=>p.userData.cheer=false);lamps.forEach(l=>{if(l.material.emissive)l.material.emissiveIntensity=.9;});actionBusy=false;activeAction=null;}}
+async function performAction(kind='greet'){return kind==='draw'?drawNumber():playAction(kind);}
+function launchFireworks(){burst('#f5d17a',70);burst('#ef8e9a',40);cheer();}
+async function celebrate(){await focus('rally',850);motion='speech';cheer();launchFireworks();floatText('當選！星灣市的新任首長','#fff1b0');await new Promise(r=>setTimeout(r,3000));motion='idle';crowdActors.forEach(p=>p.userData.cheer=false);}
+function setCandidateName(name){const sm=van.children.find(x=>x.geometry?.type==='PlaneGeometry');if(sm?.material?.map){sm.material.map.dispose();sm.material.map=texture('星灣市・候選人 '+String(name).slice(0,8),'#174d6b');}}
+function animate(){if(!renderer)return;requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.04),t=clock.elapsedTime;
+flags.forEach(f=>{const a=f.geo.attributes.position.array;for(let i=0;i<a.length/3;i++){const x=f.base[i*3],y=f.base[i*3+1];a[i*3+2]=Math.sin(t*3.1+x*5+f.phase)*.12*(x+.2)+Math.sin(t*1.7+y*3)*.035;}f.geo.attributes.position.needsUpdate=true;f.geo.computeVertexNormals();});
+crowdActors.forEach(p=>{const q=t*p.userData.speed+p.userData.phase;p.position.z=p.userData.homeZ+Math.sin(q*.55)*.55;p.rotation.y=Math.sin(q*.45)*.22;p.userData.arms.forEach((a,i)=>a.rotation.z=p.userData.cheer?Math.sin(t*10+i*Math.PI)*.85:Math.sin(q*3+i*Math.PI)*.1);p.position.y=p.userData.cheer?Math.abs(Math.sin(t*8+p.userData.phase))*.22:0;if(p.userData.cheerUntil&&performance.now()>p.userData.cheerUntil)p.userData.cheer=false;});
+if(candidate){const a=candidate.userData.arms;if(motion==='wave'){a[1].rotation.z=-1.1-Math.sin(t*9)*.45;a[0].rotation.z=.18;}else if(motion==='speech'){a[0].rotation.z=-.45-Math.sin(t*5)*.25;a[1].rotation.z=-.55+Math.sin(t*4)*.28;}else if(motion==='confirm')a[1].rotation.z=-1.2;else if(motion==='greet')a[0].rotation.z=-.7-Math.sin(t*7)*.2;else a.forEach((x,i)=>x.rotation.z=Math.sin(t*2+i*Math.PI)*.035);}
+for(let i=effects.length-1;i>=0;i--){const e=effects[i];e.life-=dt;e.mesh.position.y=e.base+(2.7-e.life)*.55;e.mesh.material.opacity=clamp(e.life/.5,0,1);if(e.life<=0){world.remove(e.mesh);e.mesh.geometry.dispose();e.mesh.material.map?.dispose();e.mesh.material.dispose();effects.splice(i,1);}}
+for(let i=particles.length-1;i>=0;i--){const p=particles[i];p.life-=dt;p.mesh.position.addScaledVector(p.velocity,dt);p.velocity.y-=2.2*dt;p.mesh.material.opacity=clamp(p.life/.35,0,1);if(p.life<=0){world.remove(p.mesh);p.mesh.geometry.dispose();p.mesh.material.dispose();particles.splice(i,1);}}
+renderer.render(scene,camera);}
+function fallback(error){host.querySelector('canvas')?.remove();const c=document.createElement('canvas');c.width=900;c.height=600;c.style.cssText='width:100%;height:100%;display:block';host.prepend(c);const x=c.getContext('2d');function draw(){const w=c.width,h=c.height;x.clearRect(0,0,w,h);const sky=x.createLinearGradient(0,0,0,h);sky.addColorStop(0,'#76b5d1');sky.addColorStop(.58,'#e7c99e');sky.addColorStop(.59,'#394650');sky.addColorStop(1,'#242e37');x.fillStyle=sky;x.fillRect(0,0,w,h);for(let i=0;i<10;i++){const a=i*100;x.fillStyle=['#d9a27e','#a9bdca','#d7c08e','#b69bb4'][i%4];x.fillRect(a,180+(i%3)*25,80,230);x.fillStyle='#8bc6d7';for(let y=200;y<360;y+=38)for(let z=0;z<2;z++)x.fillRect(a+12+z*32,y,18,20);}x.fillStyle='#303943';x.fillRect(0,430,w,170);x.strokeStyle='#f1d58b';x.setLineDash([35,24]);x.lineWidth=5;x.beginPath();x.moveTo(450,430);x.lineTo(450,600);x.stroke();x.setLineDash([]);x.fillStyle='#fff';x.font='bold 25px sans-serif';x.fillText('星灣市・街道相容模式',24,42);x.fillStyle='#e8f0f2';x.fillRect(380,365,150,70);x.fillStyle='#d64e54';x.fillRect(380,365,150,13);x.fillStyle='#f0a34b';x.beginPath();x.arc(455,335,19,0,Math.PI*2);x.fill();x.fillRect(435,355,40,55);requestAnimationFrame(draw);}draw();window.CityScene={travelTo:async k=>{if(label)label.textContent=names[k]||names.city;return true;},playAction:async()=>true,performAction:async k=>k==='draw'?1:true,drawNumber:async()=>1,launchFireworks:async()=>true,celebrate:async()=>true,setCandidateName:()=>{},get current(){return location;}};window.__electionDebug?.('3D 相容模式啟動',error?.stack||String(error));}
+function setup(){if(!T||!host)throw new Error('Three.js 或 #world 不存在');renderer=new T.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.7));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.outputEncoding=T.sRGBEncoding;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.08;host.querySelector('canvas')?.remove();host.prepend(renderer.domElement);renderer.domElement.setAttribute('aria-label','星灣市 3D 街道場景');environment();clock=new T.Clock();resize();if(window.ResizeObserver){const ro=new ResizeObserver(resize);ro.observe(host);}else addEventListener('resize',resize);window.CityScene={travelTo,playAction,performAction,drawNumber,launchFireworks,celebrate,setCandidateName,get current(){return location;},get action(){return activeAction;}};animate();focus('city',10);if(label)label.textContent=names.city;if(hint)hint.textContent='城市街道已就緒・可開始你的選戰';}
+try{setup();}catch(e){fallback(e);}
 })();
