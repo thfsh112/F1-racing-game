@@ -50,15 +50,25 @@
   function makePerson(shirt=0x367f9a,scale=1){
     const g=new T.Group();g.scale.setScalar(scale);
     const skin=mat(0xe9bd9c),cloth=mat(shirt),pants=mat(0x26384b),hair=mat(0x302b2b);
-    const torso=addMesh(g,new T.CapsuleGeometry(.22,.48,4,8),cloth,0,.82,0);
+    // Three.js r128 does not include CapsuleGeometry. Build capsule-like limbs
+    // from supported cylinders and spheres so NPC creation works on the CDN version.
+    const torso=addMesh(g,new T.CylinderGeometry(.22,.22,.48,12),cloth,0,.82,0);
+    addMesh(g,new T.SphereGeometry(.22,12,10),cloth,0,1.06,0);
+    addMesh(g,new T.SphereGeometry(.22,12,10),cloth,0,.58,0);
     const head=addMesh(g,new T.SphereGeometry(.19,14,12),skin,0,1.42,0);head.scale.set(.9,1.08,.9);
     addMesh(g,new T.SphereGeometry(.195,12,8),hair,0,1.53,-.035).scale.set(1,.55,1);
     const leftLeg=addMesh(g,new T.BoxGeometry(.13,.42,.15),pants,-.105,.28,0);
     const rightLeg=addMesh(g,new T.BoxGeometry(.13,.42,.15),pants,.105,.28,0);
-    const leftArm=new T.Group();leftArm.position.set(-.25,1.02,0);g.add(leftArm);
-    addMesh(leftArm,new T.CapsuleGeometry(.075,.34,3,7),cloth,0,-.2,0).rotation.z=-.25;
-    const rightArm=new T.Group();rightArm.position.set(.25,1.02,0);g.add(rightArm);
-    addMesh(rightArm,new T.CapsuleGeometry(.075,.34,3,7),cloth,0,-.2,0).rotation.z=.25;
+    function makeArm(parent,side){
+      const arm=new T.Group();arm.position.set(side*.25,1.02,0);parent.add(arm);
+      const upper=addMesh(arm,new T.CylinderGeometry(.075,.075,.34,10),cloth,0,-.2,0);
+      upper.rotation.z=side*.25;
+      addMesh(arm,new T.SphereGeometry(.075,10,8),cloth,0,-.03,0);
+      addMesh(arm,new T.SphereGeometry(.075,10,8),cloth,0,-.37,0);
+      return arm;
+    }
+    const leftArm=makeArm(g,-1);
+    const rightArm=makeArm(g,1);
     g.userData={leftArm,rightArm,leftLeg,rightLeg,head,torso,phase:Math.random()*6.28,baseY:0};
     return g;
   }
