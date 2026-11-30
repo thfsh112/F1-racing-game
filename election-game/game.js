@@ -16,7 +16,7 @@
   function setBusy(on,message='行程進行中…'){
     if(busyWatchdog){clearTimeout(busyWatchdog);busyWatchdog=null;}
     $('busyOverlay').classList.toggle('hidden',!on);$('busyText').textContent=message;state.locked=on;
-    document.querySelectorAll('button').forEach(b=>{if(b.id!=='restartButton'&&b.id!=='soundToggle')b.disabled=on;});
+    document.querySelectorAll('.action-button,.journey-button,.choice-button,#milestoneContinue').forEach(b=>{b.disabled=on;});
     if(on)busyWatchdog=setTimeout(()=>{console.error('[Game] busy watchdog：強制解除卡住的遮罩');setBusy(false);news('行程等待逾時，已解除鎖定；可以重新操作。');if(state.phase==='prep')showPrep();else if(state.phase==='campaign'&&!state.finished)showJourney();},10000);
   }
   function render(){
@@ -66,9 +66,9 @@
     if(type==='deposit'&&state.funds<configs[state.level].deposit){news('競選經費不足以繳交保證金，請重新開始並選擇合適的選舉層級。');return;}
     setBusy(true,type==='draw'?'正在進行 3D 號次抽籤…':'正在完成法定前置程序…');
     try {
-    if(type==='announce'){await sceneCall('travelTo','office');await sceneCall('playAction','speech');changeStats({support:2},'候選人 '+state.name+' 正式宣布參選，提出以市民為核心的治理願景。');}
-    if(type==='deposit'){await sceneCall('travelTo','commission');await sceneCall('playAction','greet');state.funds-=configs[state.level].deposit;render();floatChange('保證金 -'+money(configs[state.level].deposit),false);news('選委會確認候選人登記完成，保證金已繳交。');}
-    if(type==='draw'){await sceneCall('travelTo','commission');state.number=await sceneCall('drawNumber')||1+Math.floor(Math.random()*6);news('號次抽籤完成！'+state.name+' 抽中 '+state.number+' 號。');floatChange('抽中 '+state.number+' 號！',true);}
+    if(type==='announce'){await sceneCall('travelTo','office');await sceneCall('performAction','announce');changeStats({support:2},'候選人 '+state.name+' 正式宣布參選，提出以市民為核心的治理願景。');}
+    if(type==='deposit'){await sceneCall('travelTo','commission');await sceneCall('performAction','deposit');state.funds-=configs[state.level].deposit;render();floatChange('保證金 -'+money(configs[state.level].deposit),false);news('選委會確認候選人登記完成，保證金已繳交。');}
+    if(type==='draw'){await sceneCall('travelTo','commission');state.number=await sceneCall('performAction','draw')||1+Math.floor(Math.random()*6);news('號次抽籤完成！'+state.name+' 抽中 '+state.number+' 號。');floatChange('抽中 '+state.number+' 號！',true);}
     state.prep++;setBusy(false);
     if(state.prep>=3){state.phase='campaign';render();showJourney();news('前置作業全數完成！星灣市選戰正式進入日常競選期。');}
     else{render();showPrep();}
@@ -94,7 +94,7 @@
   async function runMilestone(m){
     state.milestones[m.id]=true;setBusy(true,'前往重要競選里程碑…');await sceneCall('travelTo',m.loc);setBusy(false);
     $('milestoneTitle').textContent=m.title;$('milestoneText').textContent=m.text;$('milestoneModal').classList.remove('hidden');
-    $('milestoneContinue').onclick=async()=>{if(state.locked)return;$('milestoneModal').classList.add('hidden');setBusy(true,'完成里程碑活動…');try{await sceneCall('playAction','speech');changeStats({support:m.gain,energy:-6},m.title+'圓滿完成，支持度有所提升。');}catch(error){console.error('[Game] 里程碑錯誤：',error);}finally{setBusy(false);showJourney();}};
+    $('milestoneContinue').onclick=async()=>{if(state.locked)return;$('milestoneModal').classList.add('hidden');setBusy(true,'完成里程碑活動…');try{await sceneCall('performAction',m.loc==='rally'?'rally':m.loc==='tv'?'debate':'speech');changeStats({support:m.gain,energy:-6},m.title+'圓滿完成，支持度有所提升。');}catch(error){console.error('[Game] 里程碑錯誤：',error);}finally{setBusy(false);showJourney();}};
   }
   function checkMilestones(){
     const next=milestones.find(m=>!state.milestones[m.id]&&state.days<=(m.day??Math.ceil(state.maxDays*m.ratio)));
@@ -126,7 +126,13 @@
     const c=activityData[destination].choices[index];if(!c)return;
     if(state.energy<Math.abs(c[4])&&destination!=='rest'){news('體力不足以完成這項活動，請先回總部休息。');return;}
     if(state.funds+c[6]<0){news('經費不足，請前往募款餐會募集資源，或選擇低成本行程。');return;}
-    setBusy(true,'正在進行現場互動…');try{await sceneCall('playAction',destination==='rally'?'rally':destination==='tv'?'debate':(c[8]||'greet'));
+    setBusy(true,'正在進行現場互動…');try{
+    if(destination==='nightmarket')await sceneCall('performAction','parade');
+    else if(destination==='fundraiser')await sceneCall('performAction','fundraising');
+    else if(destination==='rally')await sceneCall('performAction','rally');
+    else if(destination==='tv')await sceneCall('performAction','debate');
+    else if(destination==='rest')await sceneCall('performAction','rest');
+    else await sceneCall('performAction',c[8]||'greet');
     state.turn++;changeStats({support:c[2],energy:c[4],funds:c[6],days:-1},c[7]);
     $('interactionArea').classList.add('hidden');randomEvent();}catch(error){console.error('[Game] 現場互動錯誤：',error);news('互動動畫發生問題，已解除鎖定。');}finally{setBusy(false);}
     if(state.days<=0){await startElection();return;}
@@ -135,7 +141,7 @@
   }
   async function startElection(){
     state.phase='election';render();$('journeyArea').classList.add('hidden');$('interactionArea').classList.add('hidden');$('actionArea').classList.add('hidden');
-    setBusy(true,'前往星灣市開票中心…');try{await sceneCall('travelTo','counting');await sceneCall('playAction','counting');}finally{setBusy(false);}
+    setBusy(true,'前往星灣市開票中心…');try{await sceneCall('travelTo','counting');await sceneCall('performAction','counting');}finally{setBusy(false);}
     $('resultsPanel').classList.remove('hidden');$('resultTitle').textContent='決戰開票中心';$('resultSubtitle').textContent='全市票數陸續開出';$('resultBadge').textContent='開票中';
     const myFinal=clamp(state.support+(Math.random()*10-5),5,85),rivalFinal=clamp(state.opponent+(Math.random()*8-4),5,88),total=myFinal+rivalFinal,me=myFinal/total*100,them=rivalFinal/total*100;
     let tick=0;const timer=setInterval(()=>{tick++;const p=Math.min(tick/22,1),shownMe=me*p+(Math.random()-.5)*2,shownThem=them*p+(Math.random()-.5)*2;$('myVote').textContent=clamp(shownMe,0,100).toFixed(1)+'%';$('rivalVote').textContent=clamp(shownThem,0,100).toFixed(1)+'%';$('myVoteBar').style.width=clamp(shownMe,0,100)+'%';$('rivalVoteBar').style.width=clamp(shownThem,0,100)+'%';if(tick>=22){clearInterval(timer);finishElection(me,them);}},140);
