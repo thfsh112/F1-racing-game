@@ -6,13 +6,13 @@
     legislator:{name:'立法委員選舉',deposit:2000000,starting:11000000,days:32,opponent:47,threshold:50},
     president:{name:'總統選舉',deposit:15000000,starting:65000000,days:40,opponent:49,threshold:50}
   };
-  const state = {level:'mayor',name:'林知遠',support:42,funds:8000000,energy:85,days:30,maxDays:30,opponent:46,phase:'prep',prep:0,number:null,locked:false,started:false,finished:false,events:0,milestones:{},turn:0};
+  const state = {level:'mayor',name:'林知遠',support:42,funds:8000000,energy:85,days:30,maxDays:30,opponent:46,phase:'prep',prep:0,number:null,locked:false,started:false,finished:false,events:0,milestones:{},turn:0,depositPaid:false};
   const money=n=>'NT$ '+(Math.max(0,n)/10000).toFixed(0)+'萬';
   const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
   const news=message=>{$('newsText').textContent=message;};
   let busyWatchdog=null;
   const withTimeout=(promise,ms,label)=>Promise.race([Promise.resolve(promise),new Promise((_,reject)=>setTimeout(()=>reject(new Error(label+' 超時')),ms))]);
-  async function sceneCall(method,...args){try{if(!window.CityScene||typeof CityScene[method]!=='function')throw new Error('3D 場景功能尚未就緒');return await withTimeout(CityScene[method](...args),6500,'場景 '+method);}catch(error){console.error('[Game] '+method+' 失敗：',error);news('場景動畫遇到問題，已略過動畫並繼續流程。');return false;}}
+  async function sceneCall(method,...args){try{if(!window.CityScene||typeof CityScene[method]!=='function')throw new Error('3D 場景功能尚未就緒');return await withTimeout(CityScene[method](...args),12000,'場景 '+method);}catch(error){console.error('[Game] '+method+' 失敗：',error);news('場景動畫遇到問題，已略過動畫並繼續流程。');return false;}}
   function setBusy(on,message='行程進行中…'){
     if(busyWatchdog){clearTimeout(busyWatchdog);busyWatchdog=null;}
     $('busyOverlay').classList.toggle('hidden',!on);$('busyText').textContent=message;state.locked=on;
@@ -20,7 +20,7 @@
     if(on)busyWatchdog=setTimeout(()=>{console.error('[Game] busy watchdog：強制解除卡住的遮罩');setBusy(false);news('行程等待逾時，已解除鎖定；可以重新操作。');if(state.phase==='prep')showPrep();else if(state.phase==='campaign'&&!state.finished)showJourney();},10000);
   }
   function render(){
-    $('candidateName').textContent=state.name;$('candidateMeta').textContent='新世代公民聯盟・星灣市';
+    $('candidateName').textContent=state.name;$('candidateMeta').textContent='新世代公民聯盟・星灣市';window.CityScene?.setCandidateName?.(state.name);
     $('supportValue').textContent=state.support+'%';$('supportBar').style.width=state.support+'%';
     $('fundsValue').textContent=money(state.funds);$('fundsBar').style.width=clamp(state.funds/(configs[state.level].starting*1.2)*100,0,100)+'%';
     $('energyValue').textContent=state.energy;$('energyBar').style.width=state.energy+'%';
@@ -56,7 +56,7 @@
     $('journeyArea').querySelectorAll('button').forEach(b=>b.disabled=false);
   }
   function startGame(){
-    state.level=$('levelSelect').value;state.name=$('nameInput').value.trim()||'林知遠';
+    state.level=$('levelSelect').value;state.name=$('nameInput').value.trim()||'林知遠';state.prep=0;state.number=null;state.depositPaid=false;state.finished=false;state.milestones={};state.turn=0;
     const c=configs[state.level];state.funds=c.starting;state.days=c.days;state.maxDays=c.days;state.opponent=c.opponent;state.support=42;state.energy=85;
     state.started=true;$('startModal').classList.add('hidden');render();showPrep();news('星灣市選舉登記開始，候選人 '+state.name+' 宣布投入選戰。');
   }
@@ -67,7 +67,7 @@
     setBusy(true,type==='draw'?'正在進行 3D 號次抽籤…':'正在完成法定前置程序…');
     try {
     if(type==='announce'){await sceneCall('travelTo','office');await sceneCall('performAction','announce');changeStats({support:2},'候選人 '+state.name+' 正式宣布參選，提出以市民為核心的治理願景。');}
-    if(type==='deposit'){await sceneCall('travelTo','commission');await sceneCall('performAction','deposit');state.funds-=configs[state.level].deposit;render();floatChange('保證金 -'+money(configs[state.level].deposit),false);news('選委會確認候選人登記完成，保證金已繳交。');}
+    if(type==='deposit'){await sceneCall('travelTo','commission');await sceneCall('performAction','deposit');state.funds-=configs[state.level].deposit;state.depositPaid=true;render();floatChange('保證金 -'+money(configs[state.level].deposit),false);news('選委會確認候選人登記完成，保證金已繳交。');}
     if(type==='draw'){await sceneCall('travelTo','commission');state.number=await sceneCall('performAction','draw')||1+Math.floor(Math.random()*6);news('號次抽籤完成！'+state.name+' 抽中 '+state.number+' 號。');floatChange('抽中 '+state.number+' 號！',true);}
     state.prep++;setBusy(false);
     if(state.prep>=3){state.phase='campaign';render();showJourney();news('前置作業全數完成！星灣市選戰正式進入日常競選期。');}
@@ -127,11 +127,13 @@
     if(state.energy<Math.abs(c[4])&&destination!=='rest'){news('體力不足以完成這項活動，請先回總部休息。');return;}
     if(state.funds+c[6]<0){news('經費不足，請前往募款餐會募集資源，或選擇低成本行程。');return;}
     setBusy(true,'正在進行現場互動…');try{
-    if(destination==='nightmarket')await sceneCall('performAction','parade');
+    if(destination==='nightmarket')await sceneCall('performAction',c[8]==='greet'?'wave':c[8]||'parade');
     else if(destination==='fundraiser')await sceneCall('performAction','fundraising');
     else if(destination==='rally')await sceneCall('performAction','rally');
     else if(destination==='tv')await sceneCall('performAction','debate');
     else if(destination==='rest')await sceneCall('performAction','rest');
+    else if(destination==='newsroom')await sceneCall('performAction','speech');
+    else if(destination==='commission')await sceneCall('performAction','deposit');
     else await sceneCall('performAction',c[8]||'greet');
     state.turn++;changeStats({support:c[2],energy:c[4],funds:c[6],days:-1},c[7]);
     $('interactionArea').classList.add('hidden');randomEvent();}catch(error){console.error('[Game] 現場互動錯誤：',error);news('互動動畫發生問題，已解除鎖定。');}finally{setBusy(false);}
@@ -147,11 +149,11 @@
     let tick=0;const timer=setInterval(()=>{tick++;const p=Math.min(tick/22,1),shownMe=me*p+(Math.random()-.5)*2,shownThem=them*p+(Math.random()-.5)*2;$('myVote').textContent=clamp(shownMe,0,100).toFixed(1)+'%';$('rivalVote').textContent=clamp(shownThem,0,100).toFixed(1)+'%';$('myVoteBar').style.width=clamp(shownMe,0,100)+'%';$('rivalVoteBar').style.width=clamp(shownThem,0,100)+'%';if(tick>=22){clearInterval(timer);finishElection(me,them);}},140);
   }
   function finishElection(me,them){
-    state.finished=true;const won=me>them,threshold=configs[state.level].threshold;const refund=me>=threshold;
+    state.finished=true;const won=me>them,threshold=configs[state.level].threshold;const refund=me>=threshold&&state.depositPaid;
     $('resultBadge').textContent=won?'當選！':'未能當選';$('resultTitle').textContent=won?'恭喜當選！':'選舉結果揭曉';
     $('resultSubtitle').textContent='最終得票率：'+me.toFixed(1)+'%';$('resultDetails').textContent=(won?'恭喜 '+state.name+' 在星灣市選舉中勝出！':'本次選舉由對手周以安勝出，感謝你完成整段選戰。')+' '+(refund?'得票達到遊戲設定門檻，保證金可退還。':'未達遊戲設定的保證金退還門檻，保證金不予退還。')+' 這是一場虛構模擬，結果不代表任何現實選舉。';
     if(refund){const deposit=configs[state.level].deposit;state.funds+=deposit;floatChange('保證金退還 '+money(deposit),true);}
-    if(won)sceneCall('celebrate');else sceneCall('playAction','speech');news(won?'開票結果：'+state.name+' 當選星灣市'+configs[state.level].name+'！':'開票結果：周以安勝出，星灣市選舉落幕。');
+    if(won)sceneCall('celebrate');else sceneCall('performAction','speech');news(won?'開票結果：'+state.name+' 當選星灣市'+configs[state.level].name+'！':'開票結果：周以安勝出，星灣市選舉落幕。');
     render();$('restartButton').textContent='再玩一次 ↻';
   }
   function restart(){location.reload();}
